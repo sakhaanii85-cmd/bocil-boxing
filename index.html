@@ -1,0 +1,2902 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#09090b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="BOCIL RANDOM BOXING SIMULATOR">
+    <title>BOCIL RANDOM BOXING SIMULATOR — 3D Ultra-Realistic Boxing</title>
+
+    <!-- PWA Manifest Data URI for Google Play Store / TWA / PWABuilder -->
+    <link rel="manifest" href="./manifest.json">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #09090b;
+            font-family: 'Inter', sans-serif;
+            color: #ffffff;
+        }
+        .font-arcade {
+            font-family: 'Black Ops One', cursive;
+            letter-spacing: 0.04em;
+        }
+        #game-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+        .ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .pointer-auto {
+            pointer-events: auto;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(24, 24, 27, 0.85);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #ef4444;
+            border-radius: 9999px;
+        }
+        .punch-btn {
+            transition: transform 0.06s ease, filter 0.1s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.7), 0 8px 18px rgba(0, 0, 0, 0.55);
+        }
+        .punch-btn:active, .punch-btn.active-key {
+            transform: translateY(4px) scale(0.95);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.7);
+            filter: brightness(1.22);
+        }
+        @keyframes titlePulse {
+            0%, 100% { text-shadow: 0 0 14px rgba(239, 68, 68, 0.85), 0 4px 0 #7f1d1d; }
+            50% { text-shadow: 0 0 28px rgba(250, 204, 21, 0.95), 0 4px 0 #7f1d1d; }
+        }
+        .title-glow {
+            animation: titlePulse 2.4s infinite ease-in-out;
+        }
+        @keyframes damageFlash {
+            0% { opacity: 0.55; }
+            100% { opacity: 0; }
+        }
+        .damage-vignette {
+            background: radial-gradient(circle, transparent 48%, rgba(220, 38, 38, 0.82) 100%);
+            animation: damageFlash 0.35s ease-out forwards;
+        }
+        @keyframes impactPop {
+            0% { transform: scale(0.5) rotate(-6deg); opacity: 0; }
+            45% { transform: scale(1.18) rotate(2deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 0; }
+        }
+        .impact-text-anim {
+            animation: impactPop 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Fullscreen 3D WebGL Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Damage Screen Vignette -->
+    <div id="damage-overlay" class="fixed inset-0 z-20 pointer-events-none opacity-0"></div>
+
+    <!-- Floating Comic/Broadcast Impact Text -->
+    <div id="impact-popup" class="fixed inset-0 z-20 pointer-events-none flex items-center justify-center">
+        <div id="impact-word" class="font-arcade text-4xl sm:text-6xl text-amber-300 drop-shadow-[0_5px_0_#991b1b] opacity-0"></div>
+    </div>
+
+    <!-- Real-Time FPS & Graphics Quality Badge -->
+    <div class="fixed top-2 left-2 z-30 pointer-none flex items-center gap-1.5 bg-black/75 border border-zinc-800 px-2.5 py-1 rounded-full text-[10px] font-bold backdrop-blur-sm">
+        <span id="fps-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="fps-counter" class="text-emerald-300 font-mono">60 FPS</span>
+        <span class="text-zinc-600">|</span>
+        <span id="corner-gfx-label" class="text-amber-400 uppercase">HIGH</span>
+    </div>
+
+    <!-- MAIN UI OVERLAY LAYER -->
+    <div class="ui-layer flex flex-col justify-between">
+
+        <!-- ==================== 1. MAIN MENU & INTERACTIVE 3D STUDIO ==================== -->
+        <div id="screen-menu" class="pointer-auto fixed inset-0 flex flex-col justify-between p-3 sm:p-5 bg-gradient-to-r from-zinc-950/90 via-zinc-950/35 to-zinc-950/90 overflow-y-auto">
+            
+            <!-- Top Header Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-5 sm:pt-0 border-b border-zinc-800/80 pb-2.5">
+                <div class="flex items-center gap-2.5">
+                    <div class="bg-red-600 text-white font-arcade text-xs px-2.5 py-1 rounded-lg shadow">3D</div>
+                    <div>
+                        <h1 class="font-arcade text-lg sm:text-2xl md:text-3xl text-white title-glow leading-none">
+                            BOCIL RANDOM <span class="text-amber-400">BOXING SIMULATOR</span>
+                        </h1>
+                        <p class="text-[10px] sm:text-xs text-zinc-400">Ultra-Realistic Human Anatomy • 9 Petarung • 4 Arena Tinju</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="openModal('modal-graphics')" class="flex items-center gap-1.5 bg-zinc-900/95 hover:bg-zinc-800 border border-amber-500/50 text-amber-400 px-3 py-2 rounded-xl text-xs font-bold shadow-lg transition">
+                        <span>⚙️ Grafis: <span id="badge-gfx-level" class="text-white uppercase">HIGH</span></span>
+                    </button>
+
+                    <button onclick="openModal('modal-controls')" class="bg-zinc-900/95 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 px-3 py-2 rounded-xl text-xs font-bold transition">
+                        🎮 Kontrol
+                    </button>
+
+                    <button onclick="openModal('modal-playstore')" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-xl text-xs font-bold shadow-lg transition">
+                        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M3 20.5v-17c0-.83.94-1.3 1.6-.8l14 8.5c.6.37.6 1.23 0 1.6l-14 8.5c-.66.5-1.6.03-1.6-.8z"/></svg>
+                        <span>Siap Play Store (.AAB)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Main Interactive Workspace: Left Roster | Center Live 3D Studio | Right Stats & Arenas -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 my-auto py-2 flex-1 items-center">
+                
+                <!-- Left Column: 9 Fighters Roster (4 cols) -->
+                <div class="lg:col-span-4 bg-zinc-950/85 border border-zinc-800/90 rounded-2xl p-3 backdrop-blur-md">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-black uppercase tracking-wider text-zinc-300">1. Pilih Petarung (9 Karakter)</span>
+                        <span class="text-[10px] text-emerald-400 font-bold">*Si Culun &amp; Iki = Pemula</span>
+                    </div>
+                    <div id="roster-grid" class="grid grid-cols-3 gap-1.5 sm:gap-2">
+                        <!-- Populated by JS -->
+                    </div>
+                    <div class="mt-2.5 pt-2 border-t border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400">
+                        <span>🔄 Geser 3D untuk memutar tubuh</span>
+                        <button onclick="randomizeGloves()" class="text-amber-400 font-bold hover:underline">🥊 Ganti Warna Sarung</button>
+                    </div>
+                </div>
+
+                <!-- Center Column: Transparent Live 3D Preview Stage (4 cols) -->
+                <div id="studio-drag-zone" class="lg:col-span-4 h-56 sm:h-72 lg:h-full min-h-[235px] rounded-2xl border border-white/10 flex flex-col justify-between p-3 cursor-grab active:cursor-grabbing relative">
+                    <div class="flex justify-between items-center">
+                        <span class="bg-black/65 backdrop-blur-sm border border-white/15 text-[10px] font-bold px-2.5 py-1 rounded-full text-zinc-200">
+                            PREVIEW 3D INTERAKTIF • DRAG ROTATE
+                        </span>
+                        <button onclick="toggleAudio()" id="btn-audio-menu" class="bg-black/65 border border-white/15 text-[10px] font-bold px-2.5 py-1 rounded-full text-amber-400">
+                            🔊 SFX ON
+                        </button>
+                    </div>
+                    <div class="text-center pointer-events-none">
+                        <span id="preview-height-tag" class="bg-black/75 text-amber-300 text-[11px] font-bold px-3.5 py-1 rounded-full border border-amber-500/40 shadow">
+                            187 cm • Sedikit Hitam &amp; Kekar Atletis
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Right Column: Selected Fighter Bio, Stats & 4 Arenas (4 cols) -->
+                <div class="lg:col-span-4 bg-zinc-950/85 border border-zinc-800/90 rounded-2xl p-3.5 backdrop-blur-md flex flex-col gap-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <span id="char-badge" class="inline-block text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-600 text-white mb-1">TALL ATHLETE</span>
+                            <h2 id="char-name" class="font-arcade text-2xl text-white leading-none">WAFI</h2>
+                            <p id="char-build" class="text-[11px] text-amber-400 font-semibold mt-1">187 cm • Sedikit Hitam • Power 99</p>
+                        </div>
+                        <div class="text-right space-y-1">
+                            <div>
+                                <label class="text-[9px] text-zinc-400 block uppercase font-bold">Lawan AI</label>
+                                <select id="opponent-select" onchange="onOpponentChange()" class="bg-zinc-900 border border-zinc-700 text-xs font-bold text-white rounded-lg px-2 py-1 focus:outline-none focus:border-amber-500">
+                                    <!-- Populated by JS -->
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[9px] text-zinc-400 block uppercase font-bold">Level AI</label>
+                                <select id="difficulty-select" onchange="onDifficultyChange()" class="bg-zinc-900 border border-zinc-700 text-[11px] font-bold text-amber-300 rounded-lg px-2 py-1 focus:outline-none">
+                                    <option value="easy">Easy (Pemula)</option>
+                                    <option value="normal" selected>Normal</option>
+                                    <option value="hard">Hard (Agresif)</option>
+                                    <option value="pro">Pro (Juara Dunia)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p id="char-desc" class="text-[11px] text-zinc-300 leading-relaxed bg-zinc-900/90 p-2 rounded-xl border border-zinc-800">
+                        Deskripsi karakter...
+                    </p>
+
+                    <!-- Stat Bars (Power scaled to 150 to showcase Ariq's 145 Power!) -->
+                    <div class="grid grid-cols-3 gap-2 text-[10px]">
+                        <div class="bg-zinc-900/90 p-2 rounded-xl border border-zinc-800">
+                            <div class="flex justify-between font-bold mb-1">
+                                <span class="text-zinc-400">POWER</span>
+                                <span id="stat-power-val" class="text-red-400">99</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                                <div id="stat-power-bar" class="h-full bg-red-500 rounded-full" style="width: 66%"></div>
+                            </div>
+                        </div>
+                        <div class="bg-zinc-900/90 p-2 rounded-xl border border-zinc-800">
+                            <div class="flex justify-between font-bold mb-1">
+                                <span class="text-zinc-400">SPEED</span>
+                                <span id="stat-speed-val" class="text-sky-400">82</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                                <div id="stat-speed-bar" class="h-full bg-sky-400 rounded-full" style="width: 82%"></div>
+                            </div>
+                        </div>
+                        <div class="bg-zinc-900/90 p-2 rounded-xl border border-zinc-800">
+                            <div class="flex justify-between font-bold mb-1">
+                                <span class="text-zinc-400">STAMINA</span>
+                                <span id="stat-stamina-val" class="text-emerald-400">90</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                                <div id="stat-stamina-bar" class="h-full bg-emerald-400 rounded-full" style="width: 90%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="beginner-tip-box" class="hidden bg-emerald-950/90 border border-emerald-500/50 rounded-xl p-2 text-[11px] text-emerald-200">
+                        👓 <b>Mode Ramah Pemula Aktif:</b> Karakter ini memiliki auto-guard ringan, regenerasi stamina 2x lebih cepat, AI lawan disesuaikan untuk pemula, dan postur pendek yang sulit dijangkau jab tinggi!
+                    </div>
+
+                    <!-- 4 Boxing Arenas Selector -->
+                    <div>
+                        <span class="text-[11px] font-black uppercase tracking-wider text-zinc-400 block mb-1.5">2. Pilih Tempat Boxing (4 Arena)</span>
+                        <div id="arena-list" class="grid grid-cols-2 gap-1.5">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Start Match Bar -->
+            <div class="pt-2 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
+                <div class="text-[11px] text-zinc-400">
+                    Package Android: <code class="text-emerald-400">com.bocilrandom.boxingsimulator</code> • Arena: <b id="selected-arena-footer" class="text-amber-400">1. Gelanggang Kampung</b>
+                </div>
+                <button onclick="startMatch()" class="w-full sm:w-auto ml-auto bg-gradient-to-r from-red-600 via-amber-600 to-emerald-600 hover:brightness-110 text-white font-arcade text-lg sm:text-xl px-8 py-3 rounded-2xl shadow-[0_5px_0_#7f1d1d] active:translate-y-1 transition">
+                    MULAI BERTARUNG 🥊
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== 2. IN-GAME HUD & TOUCH CONTROLS ==================== -->
+        <div id="screen-hud" class="hidden fixed inset-0 flex flex-col justify-between p-2.5 sm:p-4">
+            
+            <!-- TOP HUD -->
+            <div class="w-full max-w-5xl mx-auto pt-4 sm:pt-0">
+                <div class="flex items-center justify-between gap-2 sm:gap-4 bg-zinc-950/85 border border-zinc-800/90 backdrop-blur-md px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-2xl">
+                    
+                    <!-- Player 1 (Left) -->
+                    <div class="flex-1">
+                        <div class="flex items-center justify-between mb-1">
+                            <span id="hud-p1-name" class="font-arcade text-sm sm:text-lg text-amber-400 truncate">WAFI</span>
+                            <span id="hud-p1-hp-text" class="text-xs font-black text-white">100%</span>
+                        </div>
+                        <div class="w-full h-2.5 sm:h-3.5 bg-zinc-800 rounded-full overflow-hidden p-0.5 border border-zinc-700">
+                            <div id="hud-p1-hp" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400 rounded-full transition-all duration-150" style="width: 100%"></div>
+                        </div>
+                        <div class="flex items-center gap-1.5 mt-1">
+                            <div class="flex-1 h-1.5 bg-zinc-900 rounded-full overflow-hidden">
+                                <div id="hud-p1-stam" class="h-full bg-sky-400 rounded-full transition-all duration-100" style="width: 100%"></div>
+                            </div>
+                            <div class="w-1/3 h-1.5 bg-zinc-900 rounded-full overflow-hidden" title="Rage Meter">
+                                <div id="hud-p1-rage" class="h-full bg-gradient-to-r from-amber-500 to-rose-500 rounded-full transition-all duration-150" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Center Round, Timer & Pause -->
+                    <div class="flex flex-col items-center px-2 sm:px-4">
+                        <span id="hud-round" class="text-[10px] sm:text-xs font-black uppercase tracking-widest text-red-500">RONDE 1/3</span>
+                        <span id="hud-timer" class="font-arcade text-xl sm:text-3xl text-white leading-none my-0.5">01:30</span>
+                        <div class="flex items-center gap-1 mt-0.5">
+                            <button onclick="cycleCameraAngle()" class="pointer-auto bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold px-2 py-0.5 rounded-full text-amber-300" title="Ganti Kamera">
+                                🎥 CAM
+                            </button>
+                            <button onclick="pauseGame()" class="pointer-auto bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full text-zinc-200">
+                                ❚❚ JEDA
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Opponent AI (Right) -->
+                    <div class="flex-1 text-right">
+                        <div class="flex items-center justify-between mb-1">
+                            <span id="hud-p2-hp-text" class="text-xs font-black text-white">100%</span>
+                            <span id="hud-p2-name" class="font-arcade text-sm sm:text-lg text-rose-400 truncate">ARIQ</span>
+                        </div>
+                        <div class="w-full h-2.5 sm:h-3.5 bg-zinc-800 rounded-full overflow-hidden p-0.5 border border-zinc-700 flex justify-end">
+                            <div id="hud-p2-hp" class="h-full bg-gradient-to-l from-red-500 to-orange-400 rounded-full transition-all duration-150" style="width: 100%"></div>
+                        </div>
+                        <div class="w-4/5 ml-auto h-1.5 bg-zinc-900 rounded-full overflow-hidden mt-1 flex justify-end">
+                            <div id="hud-p2-stam" class="h-full bg-amber-400 rounded-full transition-all duration-100" style="width: 100%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Commentary / Status Banner -->
+                <div class="mt-2 flex justify-center">
+                    <div id="hud-banner" class="opacity-0 transition-opacity duration-200 bg-black/80 border border-amber-500/50 px-4 py-1 rounded-full text-xs sm:text-sm font-black text-amber-300 tracking-wide shadow-lg">
+                        JAB MASUK!
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER RING ANNOUNCEMENT & KNOCKDOWN RECOVERY BUTTON -->
+            <div id="ring-announcement" class="pointer-events-none fixed inset-0 flex flex-col items-center justify-center z-20 hidden">
+                <div id="announce-sub" class="text-sm sm:text-lg font-black uppercase tracking-[0.28em] text-amber-400 drop-shadow-lg">RONDE 1</div>
+                <div id="announce-main" class="font-arcade text-5xl sm:text-8xl text-white drop-shadow-[0_6px_0_rgba(185,28,28,1)] text-center px-4">FIGHT!</div>
+                
+                <!-- Rapid Tap Get-Up Button when Player is Knocked Down -->
+                <div id="getup-container" class="hidden pointer-auto mt-4 flex flex-col items-center">
+                    <button onclick="tapToGetUp()" class="bg-gradient-to-r from-amber-400 to-red-600 text-zinc-950 font-arcade text-lg sm:text-2xl px-7 py-3.5 rounded-2xl shadow-2xl border-2 border-white animate-bounce">
+                        ⚡ TAP CEPAT UNTUK BANGKIT! (<span id="getup-progress">0</span>%)
+                    </button>
+                </div>
+            </div>
+
+            <!-- BOTTOM CONTROLS: Virtual Joystick (Left) + Boxing Action Pad (Right) -->
+            <div class="w-full max-w-6xl mx-auto flex items-end justify-between gap-2 pb-1 sm:pb-2">
+                
+                <!-- Left: Virtual Joystick -->
+                <div class="pointer-auto flex flex-col items-center">
+                    <div id="joystick-zone" class="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-zinc-900/60 border-2 border-white/25 backdrop-blur-sm flex items-center justify-center shadow-xl">
+                        <div class="w-12 h-12 rounded-full border border-white/15"></div>
+                        <div id="joystick-knob" class="absolute w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-b from-amber-400 to-red-600 border-2 border-white shadow-lg pointer-events-none" style="transform: translate(0px, 0px);"></div>
+                    </div>
+                    <span class="text-[10px] font-bold text-zinc-300 mt-1 uppercase tracking-wider drop-shadow">Footwork (WASD)</span>
+                </div>
+
+                <!-- Right: Boxing Attack & Defense Pad -->
+                <div class="pointer-auto flex flex-col items-end gap-1.5 sm:gap-2">
+                    <!-- Special Rage Combo Button (Unlocks at 100% Rage) -->
+                    <button id="btn-special" onclick="triggerPlayerAction('special')" class="hidden punch-btn bg-gradient-to-r from-yellow-400 via-orange-500 to-red-600 border-2 border-white text-zinc-950 font-arcade text-xs sm:text-sm px-4 py-2 rounded-2xl animate-pulse">
+                        🔥 SPECIAL RAGE COMBO! [R]
+                    </button>
+
+                    <!-- Defense Row: Dodge & Block -->
+                    <div class="flex items-center gap-2">
+                        <button id="btn-dodge" onpointerdown="triggerPlayerAction('dodge')" class="punch-btn bg-gradient-to-b from-sky-500 to-blue-700 border border-sky-300/60 text-white font-black text-xs sm:text-sm px-3.5 py-2.5 sm:px-5 sm:py-3 rounded-2xl">
+                            ⚡ DODGE <span class="hidden sm:inline text-[10px] opacity-75">[Shift]</span>
+                        </button>
+                        <button id="btn-block" onpointerdown="setPlayerBlock(true)" onpointerup="setPlayerBlock(false)" onpointerleave="setPlayerBlock(false)" class="punch-btn bg-gradient-to-b from-emerald-500 to-teal-700 border border-emerald-300/60 text-white font-black text-xs sm:text-sm px-4 py-2.5 sm:px-6 sm:py-3 rounded-2xl">
+                            🛡️ BLOCK <span class="hidden sm:inline text-[10px] opacity-75">[Spasi]</span>
+                        </button>
+                    </div>
+
+                    <!-- Punches Grid: Jab, Hook, Uppercut -->
+                    <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
+                        <button id="btn-jab" onpointerdown="triggerPlayerAction('jab')" class="punch-btn bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/60 text-zinc-950 font-black text-xs sm:text-sm px-3.5 py-3 sm:px-5 sm:py-3.5 rounded-2xl">
+                            👊 JAB <span class="hidden sm:inline text-[10px] opacity-75">[J]</span>
+                        </button>
+                        <button id="btn-hook" onpointerdown="triggerPlayerAction('hook')" class="punch-btn bg-gradient-to-b from-rose-500 to-red-700 border border-rose-300/60 text-white font-black text-xs sm:text-sm px-3.5 py-3 sm:px-5 sm:py-3.5 rounded-2xl">
+                            🌪️ HOOK <span class="hidden sm:inline text-[10px] opacity-75">[K]</span>
+                        </button>
+                        <button id="btn-uppercut" onpointerdown="triggerPlayerAction('uppercut')" class="punch-btn bg-gradient-to-b from-purple-500 to-indigo-700 border border-purple-300/60 text-white font-black text-xs sm:text-sm px-3.5 py-3 sm:px-5 sm:py-3.5 rounded-2xl">
+                            🚀 UPPERCUT <span class="hidden sm:inline text-[10px] opacity-75">[L]</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 3. PAUSE / MATCH RESULT OVERLAY ==================== -->
+        <div id="screen-end" class="hidden pointer-auto fixed inset-0 z-30 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="bg-zinc-900 border border-zinc-700 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+                <span id="end-badge" class="inline-block bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs font-black uppercase px-3 py-1 rounded-full mb-2">
+                    PERTANDINGAN SELESAI
+                </span>
+                <h2 id="end-title" class="font-arcade text-3xl sm:text-5xl text-white mb-2">MENANG K.O.!</h2>
+                <p id="end-subtitle" class="text-sm text-zinc-300 mb-5">Wafi menjatuhkan Ariq di Ronde 1!</p>
+
+                <div class="bg-zinc-950 rounded-2xl p-4 mb-6 border border-zinc-800 grid grid-cols-3 gap-2 text-center">
+                    <div>
+                        <span class="text-[10px] text-zinc-400 block">PUKULAN MASUK</span>
+                        <span id="stat-landed" class="font-arcade text-xl text-amber-400">0</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-zinc-400 block">MAX COMBO</span>
+                        <span id="stat-combo" class="font-arcade text-xl text-emerald-400">0x</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-zinc-400 block">AKURASI</span>
+                        <span id="stat-acc" class="font-arcade text-xl text-sky-400">0%</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-2.5">
+                    <button id="btn-resume" onclick="resumeGame()" class="hidden w-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-arcade text-lg py-3 rounded-xl">
+                        LANJUTKAN PERTANDINGAN
+                    </button>
+                    <button onclick="startMatch()" class="w-full bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-arcade text-lg py-3 rounded-xl">
+                        TANDING ULANG (REMATCH)
+                    </button>
+                    <button onclick="backToMainStudio()" class="w-full bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-sm py-3 rounded-xl">
+                        KEMBALI KE MENU &amp; STUDIO 3D
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ==================== MODALS (GRAPHICS, CONTROLS, PLAY STORE) ==================== -->
+
+    <!-- Graphics Quality Settings Modal -->
+    <div id="modal-graphics" class="hidden pointer-auto fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-zinc-700 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-3 mb-4">
+                <h3 class="font-arcade text-xl text-amber-400">PENGATURAN KUALITAS GRAFIS</h3>
+                <button onclick="closeModal('modal-graphics')" class="text-zinc-400 hover:text-white font-bold text-lg px-2">✕</button>
+            </div>
+            <p class="text-xs text-zinc-300 mb-4">
+                Ubah kualitas rendering 3D secara real-time: DPR/pixelRatio layar, bayangan PCFSoftShadowMap, lampu arena/rim light, tekstur kulit berpori, serta partikel keringat &amp; benturan.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5">
+                <button onclick="setGraphicsQuality('low')" id="gfx-opt-low" class="gfx-card text-left p-3.5 rounded-2xl border border-zinc-700 bg-zinc-950 hover:border-amber-500 transition">
+                    <div class="font-black text-sm text-white">LOW (RENDAH)</div>
+                    <div class="text-[11px] text-zinc-400 mt-1">DPR 0.75x, bayangan OFF, tekstur kulit 256px, tanpa partikel keringat.</div>
+                </button>
+                <button onclick="setGraphicsQuality('medium')" id="gfx-opt-medium" class="gfx-card text-left p-3.5 rounded-2xl border border-zinc-700 bg-zinc-950 hover:border-amber-500 transition">
+                    <div class="font-black text-sm text-sky-400">MEDIUM (SEDANG)</div>
+                    <div class="text-[11px] text-zinc-400 mt-1">DPR 1.0x, bayangan PCF 1024px, tekstur 512px, kilau keringat dasar.</div>
+                </button>
+                <button onclick="setGraphicsQuality('high')" id="gfx-opt-high" class="gfx-card text-left p-3.5 rounded-2xl border-2 border-amber-500 bg-zinc-900 transition">
+                    <div class="font-black text-sm text-amber-400">HIGH (TINGGI)</div>
+                    <div class="text-[11px] text-zinc-300 mt-1">DPR 1.5x, PCFSoftShadowMap 2048px, tekstur pori 1024px, partikel keringat.</div>
+                </button>
+                <button onclick="setGraphicsQuality('ultra')" id="gfx-opt-ultra" class="gfx-card text-left p-3.5 rounded-2xl border border-zinc-700 bg-zinc-950 hover:border-amber-500 transition">
+                    <div class="font-black text-sm text-rose-400">ULTRA (ULTRA-REALISTIS)</div>
+                    <div class="text-[11px] text-zinc-400 mt-1">Native DPR 2.0x, PCFSoftShadowMap 4096px, rim-light kuat, keringat &amp; slow-mo KO.</div>
+                </button>
+            </div>
+            <button onclick="closeModal('modal-graphics')" class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black py-3 rounded-xl text-sm">
+                TERAPKAN &amp; TUTUP
+            </button>
+        </div>
+    </div>
+
+    <!-- Controls & Guide Modal -->
+    <div id="modal-controls" class="hidden pointer-auto fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-zinc-700 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-3 mb-4">
+                <h3 class="font-arcade text-xl text-amber-400">KONTROL &amp; PANDUAN PERTARUNGAN</h3>
+                <button onclick="closeModal('modal-controls')" class="text-zinc-400 hover:text-white font-bold text-lg px-2">✕</button>
+            </div>
+            <div class="space-y-3 text-xs text-zinc-300">
+                <div class="bg-zinc-950 p-3 rounded-xl border border-zinc-800">
+                    <div class="font-bold text-white mb-1">📱 Layar Sentuh (Android / HP)</div>
+                    <p>• <b>Virtual Joystick Kiri</b>: Footwork maju, mundur, &amp; geser melingkari lawan.<br>• <b>Tombol Kanan</b>: Jab (cepat), Hook (samping), Uppercut (dagu), Block (tahan), Dodge (elak), &amp; Special Rage Combo saat bar penuh.</p>
+                </div>
+                <div class="bg-zinc-950 p-3 rounded-xl border border-zinc-800">
+                    <div class="font-bold text-white mb-1">⌨️ Keyboard (PC / Emulator)</div>
+                    <p>• <b>W A S D / Panah</b>: Gerak langkah kaki<br>• <b>J</b>: Jab &nbsp;|&nbsp; <b>K</b>: Hook &nbsp;|&nbsp; <b>L</b>: Uppercut<br>• <b>Spasi (Tahan)</b>: Block &nbsp;|&nbsp; <b>Shift</b>: Dodge &nbsp;|&nbsp; <b>R</b>: Special Rage Combo</p>
+                </div>
+                <div class="bg-emerald-950/70 p-3 rounded-xl border border-emerald-600/50 text-emerald-200">
+                    <b>👓 Karakter Ramah Pemula:</b> Pilih <b>Si Culun</b> atau <b>Iki</b> jika baru mulai! Tubuh mereka yang pendek membuat jab tinggi lawan sering meleset dan stamina pulih 2x lebih cepat.
+                </div>
+            </div>
+            <button onclick="closeModal('modal-controls')" class="mt-4 w-full bg-zinc-800 hover:bg-zinc-700 text-white font-bold py-3 rounded-xl text-sm">
+                SIAP BERTARUNG
+            </button>
+        </div>
+    </div>
+
+    <!-- Play Store Export & Build Modal -->
+    <div id="modal-playstore" class="hidden pointer-auto fixed inset-0 z-40 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-emerald-500/50 rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-3 mb-4">
+                <h3 class="font-arcade text-lg sm:text-xl text-emerald-400">SIAP GOOGLE PLAY STORE (.AAB)</h3>
+                <button onclick="closeModal('modal-playstore')" class="text-zinc-400 hover:text-white font-bold text-lg px-2">✕</button>
+            </div>
+            <div class="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                <p>Game <b>"BOCIL RANDOM BOXING SIMULATOR"</b> (<code class="text-emerald-400">com.bocilrandom.boxingsimulator</code>) telah dilengkapi PWA Manifest, ikon vektor resolusi tinggi, dan viewport layar penuh siap dikemas menjadi <b>.AAB (Android App Bundle)</b> untuk Google Play Console:</p>
+
+                <!-- Direct Download Package Files -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button onclick="downloadPlayStoreFile('manifest')" class="bg-zinc-950 hover:bg-zinc-800 border border-emerald-500/40 text-emerald-300 font-bold py-2.5 px-3 rounded-xl text-[11px] transition">
+                        📥 Unduh manifest.json
+                    </button>
+                    <button onclick="downloadPlayStoreFile('sw')" class="bg-zinc-950 hover:bg-zinc-800 border border-sky-500/40 text-sky-300 font-bold py-2.5 px-3 rounded-xl text-[11px] transition">
+                        📥 Unduh sw.js
+                    </button>
+                    <button onclick="downloadPlayStoreFile('capacitor')" class="bg-zinc-950 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-bold py-2.5 px-3 rounded-xl text-[11px] transition">
+                        📥 Unduh capacitor.config.json
+                    </button>
+                </div>
+
+                <div class="bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 space-y-1.5">
+                    <div class="font-bold text-amber-400">Langkah 1: Build Native Offline .AAB via Capacitor &amp; Android Studio</div>
+                    <ol class="list-decimal list-inside space-y-1 text-zinc-300">
+                        <li>Simpan file HTML game ini menjadi <code class="text-emerald-400">www/index.html</code>.</li>
+                        <li>Jalankan perintah di terminal:<br>
+                            <code class="block bg-black p-2 rounded mt-1 text-[11px] text-emerald-300">npm init -y && npm i @capacitor/core @capacitor/cli @capacitor/android<br>npx cap init "BOCIL RANDOM BOXING SIMULATOR" "com.bocilrandom.boxingsimulator" --web-dir=www<br>npx cap add android && npx cap open android</code>
+                        </li>
+                        <li>Di <b>Android Studio</b>, klik <b>Build &gt; Generate Signed Bundle / APK &gt; Android App Bundle (.aab)</b> lalu unggah ke Google Play Console.</li>
+                    </ol>
+                </div>
+
+                <div class="bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 space-y-1">
+                    <div class="font-bold text-sky-400">Langkah 2: Alternatif TWA (.AAB) via PWABuilder / Bubblewrap</div>
+                    <p>Upload <code class="text-white">index.html</code>, <code class="text-white">manifest.json</code>, dan <code class="text-white">sw.js</code> ke hosting HTTPS, lalu gunakan <b>PWABuilder.com</b> atau <code class="text-sky-300">npx @bubblewrap/cli init</code> untuk menghasilkan file <b>.aab</b> terverifikasi.</p>
+                </div>
+
+                <button onclick="closeModal('modal-playstore')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-xl text-xs">
+                    SELESAI &amp; TUTUP
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * BOCIL RANDOM BOXING SIMULATOR — 3D ULTRA-REALISTIC BOXING ENGINE
+         * ============================================================================
+         */
+
+        // --- 1. ROSTER 9 KARAKTER DENGAN PEMBARUAN SPESIFIKASI TERBARU ---
+        const FIGHTERS = [
+            {
+                id: 'wafi',
+                name: 'WAFI',
+                badge: 'TALL ATHLETE • PWR 99',
+                badgeColor: 'bg-amber-600',
+                buildLabel: '187 cm • Sedikit Hitam • Power 99',
+                heightCm: '187 cm • Sedikit Hitam & Kekar Atletis',
+                desc: 'Petarung jangkung di ring (187 cm) berkulit sedikit hitam / sawo matang gelap dengan tubuh kekar atletis dan Power 99 yang menghasilkan pukulan jarak jauh sangat keras.',
+                skinColor: 0x4f3122,
+                shortsColor: 0xdc2626,
+                shortsTrim: 0xfacc15,
+                gloveColor: 0xb91c1c,
+                hairColor: 0x111111,
+                hairStyle: 'fade',
+                heightScale: 1.125,
+                muscleScale: 1.14,
+                shoulderScale: 1.12,
+                power: 99,
+                speed: 82,
+                stamina: 90,
+                isBeginner: false
+            },
+            {
+                id: 'ariq',
+                name: 'ARIQ',
+                badge: 'DAGESTAN POWER 145',
+                badgeColor: 'bg-emerald-700',
+                buildLabel: '187 cm • Postur Khabib • Power 145',
+                heightCm: '187 cm • Postur Khabib • Power 145',
+                desc: 'Postur bahu lebar & punggung tebal khas Khabib Nurmagomedov lengkap dengan janggut Dagestan tanpa kumis, tinggi 187 cm, dan Power 145 yang menghancurkan pertahanan lawan!',
+                skinColor: 0xd7ad8e,
+                shortsColor: 0x18181b,
+                shortsTrim: 0x10b981,
+                gloveColor: 0x15803d,
+                hairColor: 0x1b120b,
+                hairStyle: 'khabib',
+                heightScale: 1.15,
+                muscleScale: 1.13,
+                shoulderScale: 1.17,
+                power: 145,
+                speed: 84,
+                stamina: 95,
+                isBeginner: false
+            },
+            {
+                id: 'sakha',
+                name: 'SAKHA',
+                badge: '185 CM SLUGGER • PWR 94',
+                badgeColor: 'bg-rose-700',
+                buildLabel: '185 cm • Putih • Kekar Ramping • Power 94',
+                heightCm: '185 cm • Putih Bersih & Kekar Ramping • Power 94',
+                desc: 'Petarung berpostur tinggi 185 cm dengan otot kekar ramping, kulit putih bersih, dan Power 94. Kombinasi jangkauan, ketahanan otot, dan tenaga pukulannya sangat berbahaya.',
+                skinColor: 0xe6bea0,
+                shortsColor: 0x1d4ed8,
+                shortsTrim: 0xffffff,
+                gloveColor: 0x1e40af,
+                hairColor: 0x3b2618,
+                hairStyle: 'spiky',
+                heightScale: 1.115,
+                muscleScale: 1.09,
+                shoulderScale: 1.08,
+                power: 94,
+                speed: 88,
+                stamina: 86,
+                isBeginner: false
+            },
+            {
+                id: 'dapa',
+                name: 'DAPA',
+                badge: 'HEAVY POWER 90',
+                badgeColor: 'bg-sky-600',
+                buildLabel: '175 cm • Proporsi Biasa • Power 90',
+                heightCm: '175 cm • Proporsi Biasa • Power 90',
+                desc: 'Badan proporsional seperti orang biasa (175 cm) berkulit sawo matang dengan Power 90 dan statistik seimbang untuk pertarungan segala arah.',
+                skinColor: 0x9e7152,
+                shortsColor: 0x0284c7,
+                shortsTrim: 0xfef08a,
+                gloveColor: 0x0369a1,
+                hairColor: 0x171717,
+                hairStyle: 'fade',
+                heightScale: 1.00,
+                muscleScale: 1.00,
+                shoulderScale: 1.00,
+                power: 90,
+                speed: 80,
+                stamina: 82,
+                isBeginner: false
+            },
+            {
+                id: 'azka',
+                name: 'AZKA',
+                badge: 'COMPACT PWR 93',
+                badgeColor: 'bg-cyan-600',
+                buildLabel: '166 cm • Sedikit Kecil • Power 93',
+                heightCm: '166 cm • Sedikit Kecil • Power 93',
+                desc: 'Postur agak sedikit kecil dan ramping (166 cm) namun menyimpan Power 93! Gesit menyelinap masuk dan menghantam dengan pukulan bertenaga.',
+                skinColor: 0xc59876,
+                shortsColor: 0x0f766e,
+                shortsTrim: 0x5eead4,
+                gloveColor: 0x115e59,
+                hairColor: 0x1f1916,
+                hairStyle: 'spiky',
+                heightScale: 0.92,
+                muscleScale: 0.90,
+                shoulderScale: 0.91,
+                power: 93,
+                speed: 86,
+                stamina: 83,
+                isBeginner: false
+            },
+            {
+                id: 'ucu',
+                name: 'UCU',
+                badge: '183 CM COUNTER • PWR 99',
+                badgeColor: 'bg-purple-600',
+                buildLabel: '183 cm • Sawo Matang • Power 99',
+                heightCm: '183 cm • Sawo Matang & Power 99',
+                desc: 'Tinggi 183 cm berkulit sawo matang dengan Power 99, ketenangan tinggi, dan pukulan balasan yang tajam serta bertenaga.',
+                skinColor: 0x8a5e42,
+                shortsColor: 0x6d28d9,
+                shortsTrim: 0xfde047,
+                gloveColor: 0x5b21b6,
+                hairColor: 0x121212,
+                hairStyle: 'fade',
+                heightScale: 1.10,
+                muscleScale: 1.05,
+                shoulderScale: 1.04,
+                power: 99,
+                speed: 81,
+                stamina: 83,
+                isBeginner: false
+            },
+            {
+                id: 'iki',
+                name: 'IKI',
+                badge: '★ KECIL & CULUN (PEMULA)',
+                badgeColor: 'bg-orange-500 text-zinc-950',
+                buildLabel: '161 cm • Kecil & Culun • Kacamata',
+                heightCm: '161 cm • Kecil & Culun (Pemula)',
+                desc: 'Diubah menjadi karakter kecil & culun (161 cm) berkacamata, rambut belah pinggir rapi, celana agak tinggi, serta fitur ramah pemula (auto-guard ringan & stamina pulih 2x lebih cepat)!',
+                skinColor: 0xb58969,
+                shortsColor: 0xea580c,
+                shortsTrim: 0xfacc15,
+                gloveColor: 0xc2410c,
+                hairColor: 0x1c1917,
+                hairStyle: 'nerd',
+                heightScale: 0.89,
+                muscleScale: 0.80,
+                shoulderScale: 0.85,
+                power: 78,
+                speed: 89,
+                stamina: 98,
+                isBeginner: true
+            },
+            {
+                id: 'man',
+                name: 'MAN',
+                badge: 'BOTAK TENGAH',
+                badgeColor: 'bg-zinc-700',
+                buildLabel: '176 cm • Kulit Hitam • Botak Tengah',
+                heightCm: '176 cm • Hitam & Botak Tengah',
+                desc: 'Berbadan hitam gelap (#362016) dengan gaya rambut botak tengah (plontos di mahkota kepala dengan lingkaran rambut di sisi samping dan belakang) serta ketahanan solid.',
+                skinColor: 0x362016,
+                shortsColor: 0x3f3f46,
+                shortsTrim: 0xef4444,
+                gloveColor: 0x27272a,
+                hairColor: 0x09090b,
+                hairStyle: 'botak_tengah',
+                heightScale: 1.01,
+                muscleScale: 1.02,
+                shoulderScale: 1.01,
+                power: 82,
+                speed: 79,
+                stamina: 85,
+                isBeginner: false
+            },
+            {
+                id: 'culun',
+                name: 'SI CULUN',
+                badge: '★ KHUSUS PEMULA',
+                badgeColor: 'bg-emerald-500 text-zinc-950',
+                buildLabel: '158 cm • Kulit Hitam Gelap • Kacamata Tebal',
+                heightCm: '158 cm • Pendek & Ramah Pemula',
+                desc: 'Kulit hitam gelap (#3a2318), tubuh pendek (158 cm), berkacamata tebal dengan lensa mengilap, rambut belah pinggir rapi, celana ditarik agak tinggi, serta mode ramah pemula (auto-guard ringan & stamina 2x lebih cepat)!',
+                skinColor: 0x3a2318,
+                shortsColor: 0x2563eb,
+                shortsTrim: 0xfacc15,
+                gloveColor: 0x16a34a,
+                hairColor: 0x09090b,
+                hairStyle: 'nerd',
+                heightScale: 0.87,
+                muscleScale: 0.78,
+                shoulderScale: 0.84,
+                power: 78,
+                speed: 90,
+                stamina: 100,
+                isBeginner: true
+            }
+        ];
+
+        const GLOVE_PALETTE = [0xb91c1c, 0x1d4ed8, 0x15803d, 0xd97706, 0x6d28d9, 0x18181b, 0xbe185d];
+        let gloveColorIdx = 0;
+
+        // --- 2. DATA 4 ARENA TINJU BERBEDA ---
+        const ARENAS = [
+            {
+                id: 'kampung',
+                name: '1. Gelanggang Kampung',
+                subtitle: 'Outdoor Malam • Lampu Sorot & Spanduk',
+                bgColor: 0x16110e,
+                fogColor: 0x16110e,
+                canvasColor: 0x1d4ed8,
+                apronColor: 0xdc2626,
+                ropeColors: [0xef4444, 0xffffff, 0x2563eb],
+                ambientIntensity: 0.56,
+                spotColor: 0xfef08a,
+                rimColor: 0xf97316
+            },
+            {
+                id: 'sasana',
+                name: '2. Sasana Tinju Tua',
+                subtitle: 'Gym Bata • Samsak & Sinar Jendela',
+                bgColor: 0x241710,
+                fogColor: 0x241710,
+                canvasColor: 0x78350f,
+                apronColor: 0x991b1b,
+                ropeColors: [0xdc2626, 0xd4d4d8, 0xdc2626],
+                ambientIntensity: 0.68,
+                spotColor: 0xfef3c7,
+                rimColor: 0xfbbf24
+            },
+            {
+                id: 'gbk',
+                name: '3. Stadion Utama GBK',
+                subtitle: 'Kejuaraan Megah & Tribun Penonton',
+                bgColor: 0x060918,
+                fogColor: 0x060918,
+                canvasColor: 0x1e3a8a,
+                apronColor: 0xb91c1c,
+                ropeColors: [0xef4444, 0xffffff, 0x3b82f6],
+                ambientIntensity: 0.54,
+                spotColor: 0xfffbeb,
+                rimColor: 0x38bdf8
+            },
+            {
+                id: 'rooftop',
+                name: '4. Rooftop Malam Jakarta',
+                subtitle: 'Pencakar Langit Bercahaya & Malam',
+                bgColor: 0x070412,
+                fogColor: 0x070412,
+                canvasColor: 0x18181b,
+                apronColor: 0x7e22ce,
+                ropeColors: [0xe879f9, 0x22d3ee, 0xe879f9],
+                ambientIntensity: 0.50,
+                spotColor: 0xe0f2fe,
+                rimColor: 0xd946ef
+            }
+        ];
+
+        // --- 3. PENGATURAN KUALITAS GRAFIS ---
+        const GRAPHICS_PRESETS = {
+            low: {
+                label: 'LOW',
+                pixelRatio: 0.75,
+                shadows: false,
+                shadowType: THREE.BasicShadowMap,
+                shadowSize: 512,
+                texSize: 256,
+                particles: 0,
+                sweatClearcoat: 0.06,
+                rimIntensity: 0.45
+            },
+            medium: {
+                label: 'MEDIUM',
+                pixelRatio: 1.0,
+                shadows: true,
+                shadowType: THREE.PCFShadowMap,
+                shadowSize: 1024,
+                texSize: 512,
+                particles: 10,
+                sweatClearcoat: 0.25,
+                rimIntensity: 0.85
+            },
+            high: {
+                label: 'HIGH',
+                pixelRatio: 1.5,
+                shadows: true,
+                shadowType: THREE.PCFSoftShadowMap,
+                shadowSize: 2048,
+                texSize: 1024,
+                particles: 20,
+                sweatClearcoat: 0.45,
+                rimIntensity: 1.25
+            },
+            ultra: {
+                label: 'ULTRA',
+                pixelRatio: Math.min(2.0, window.devicePixelRatio || 2.0),
+                shadows: true,
+                shadowType: THREE.PCFSoftShadowMap,
+                shadowSize: 4096,
+                texSize: 1024,
+                particles: 32,
+                sweatClearcoat: 0.72,
+                rimIntensity: 1.85
+            }
+        };
+
+        // --- 4. GAME STATE ---
+        let state = {
+            mode: 'menu',
+            graphics: 'high',
+            selectedPlayerId: 'wafi',
+            selectedOpponentId: 'ariq',
+            selectedArenaId: 'kampung',
+            difficulty: 'normal',
+            audioEnabled: true,
+            cameraMode: 0,
+            studioYaw: 0.35,
+            round: 1,
+            maxRounds: 3,
+            roundTime: 90,
+            knockdownCount: 0,
+            knockdownTimer: 0,
+            downedFighter: null,
+            getupMeter: 0,
+            cameraShake: 0,
+            slowMoFactor: 1.0,
+            stats: { landed: 0, thrown: 0, combo: 0, maxCombo: 0 }
+        };
+
+        // --- 5. WEB AUDIO API PROCEDURAL SOUND SYNTHESIZER ---
+        const AudioSys = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+            playPunch(heavy = false, isSpecial = false) {
+                if (!state.audioEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = isSpecial ? 'sawtooth' : heavy ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(isSpecial ? 225 : heavy ? 155 : 195, now);
+                osc.frequency.exponentialRampToValueAtTime(28, now + (heavy ? 0.25 : 0.14));
+                gain.gain.setValueAtTime(isSpecial ? 0.8 : heavy ? 0.65 : 0.42, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + (heavy ? 0.26 : 0.15));
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.28);
+            },
+            playBlock() {
+                if (!state.audioEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(115, now);
+                osc.frequency.exponentialRampToValueAtTime(52, now + 0.08);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            },
+            playWhoosh() {
+                if (!state.audioEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.09;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(650, now);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            },
+            playBell() {
+                if (!state.audioEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                [880, 1320, 1760].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.22 / (idx + 1), now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 1.35);
+                });
+            },
+            playCrowdCheer() {
+                if (!state.audioEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.85;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    const env = Math.sin((i / bufferSize) * Math.PI);
+                    data[i] = (Math.random() * 2 - 1) * env;
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(950, now);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.24, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.85);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+        };
+
+        // --- 6. THREE.JS SCENE, RENDERER & LIGHTING ---
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.12;
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 140);
+        camera.position.set(0, 1.4, 3.1);
+
+        const arenaGroup = new THREE.Group();
+        const fightersGroup = new THREE.Group();
+        const particlesGroup = new THREE.Group();
+        scene.add(arenaGroup, fightersGroup, particlesGroup);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        const mainSpotLight = new THREE.SpotLight(0xfff7ed, 2.1);
+        mainSpotLight.position.set(0, 8.8, 0);
+        mainSpotLight.angle = Math.PI / 3.2;
+        mainSpotLight.penumbra = 0.55;
+
+        const rimLightA = new THREE.DirectionalLight(0x38bdf8, 1.25);
+        rimLightA.position.set(-5.5, 4.5, -5.5);
+
+        const rimLightB = new THREE.DirectionalLight(0xf97316, 1.05);
+        rimLightB.position.set(5.5, 4.0, 5.5);
+
+        scene.add(ambientLight, mainSpotLight, rimLightA, rimLightB);
+
+        function setGraphicsQuality(level) {
+            state.graphics = level;
+            const cfg = GRAPHICS_PRESETS[level];
+
+            renderer.setPixelRatio(cfg.pixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = cfg.shadows;
+            renderer.shadowMap.type = cfg.shadowType;
+
+            mainSpotLight.castShadow = cfg.shadows;
+            mainSpotLight.shadow.mapSize.width = cfg.shadowSize;
+            mainSpotLight.shadow.mapSize.height = cfg.shadowSize;
+            mainSpotLight.shadow.bias = -0.0005;
+
+            rimLightA.intensity = cfg.rimIntensity;
+            rimLightB.intensity = cfg.rimIntensity * 0.85;
+
+            document.getElementById('badge-gfx-level').textContent = cfg.label;
+            document.getElementById('corner-gfx-label').textContent = cfg.label;
+
+            ['low', 'medium', 'high', 'ultra'].forEach(k => {
+                const el = document.getElementById('gfx-opt-' + k);
+                if (!el) return;
+                if (k === level) {
+                    el.classList.add('border-2', 'border-amber-500', 'bg-zinc-900');
+                    el.classList.remove('border-zinc-700', 'bg-zinc-950');
+                } else {
+                    el.classList.remove('border-2', 'border-amber-500', 'bg-zinc-900');
+                    el.classList.add('border-zinc-700', 'bg-zinc-950');
+                }
+            });
+
+            buildArena(state.selectedArenaId);
+            if (state.mode === 'menu') {
+                spawnStudioPreviewFighter();
+            } else if (playerBoxer && aiBoxer) {
+                const pHp = playerBoxer.hp;
+                const aHp = aiBoxer.hp;
+                spawnFighters();
+                playerBoxer.hp = pHp;
+                aiBoxer.hp = aHp;
+            }
+        }
+
+        // --- 7. BUILD 4 DISTINCT REALISTIC BOXING ARENAS ---
+        function buildArena(arenaId) {
+            const arena = ARENAS.find(a => a.id === arenaId) || ARENAS[0];
+            const cfg = GRAPHICS_PRESETS[state.graphics];
+
+            while (arenaGroup.children.length > 0) {
+                arenaGroup.remove(arenaGroup.children[0]);
+            }
+
+            scene.background = new THREE.Color(arena.bgColor);
+            scene.fog = new THREE.FogExp2(arena.fogColor, 0.032);
+            ambientLight.intensity = arena.ambientIntensity;
+            mainSpotLight.color.setHex(arena.spotColor);
+            rimLightA.color.setHex(arena.rimColor);
+
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.7 });
+            const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.85, 6.6), baseMat);
+            baseMesh.position.y = -0.46;
+            baseMesh.receiveShadow = cfg.shadows;
+            arenaGroup.add(baseMesh);
+
+            const matCanvas = document.createElement('canvas');
+            matCanvas.width = 512;
+            matCanvas.height = 512;
+            const mctx = matCanvas.getContext('2d');
+            mctx.fillStyle = '#' + arena.canvasColor.toString(16).padStart(6, '0');
+            mctx.fillRect(0, 0, 512, 512);
+            mctx.fillStyle = 'rgba(255,255,255,0.04)';
+            for (let i = 0; i < 512; i += 4) {
+                mctx.fillRect(i, 0, 1, 512);
+                mctx.fillRect(0, i, 512, 1);
+            }
+            mctx.strokeStyle = 'rgba(255,255,255,0.78)';
+            mctx.lineWidth = 10;
+            mctx.beginPath();
+            mctx.arc(256, 256, 144, 0, Math.PI * 2);
+            mctx.stroke();
+
+            mctx.fillStyle = 'rgba(255,255,255,0.92)';
+            mctx.font = '900 24px Inter, sans-serif';
+            mctx.textAlign = 'center';
+            mctx.fillText('BOCIL RANDOM', 256, 236);
+            mctx.fillStyle = '#facc15';
+            mctx.font = '900 28px Inter, sans-serif';
+            mctx.fillText('BOXING', 256, 267);
+            mctx.fillStyle = '#38bdf8';
+            mctx.font = '900 20px Inter, sans-serif';
+            mctx.fillText('SIMULATOR', 256, 294);
+
+            const matTex = new THREE.CanvasTexture(matCanvas);
+            matTex.encoding = THREE.sRGBEncoding;
+
+            const canvasMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.82 });
+            const canvasMesh = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.08, 6.2), canvasMat);
+            canvasMesh.position.y = -0.02;
+            canvasMesh.receiveShadow = cfg.shadows;
+            arenaGroup.add(canvasMesh);
+
+            const apronMat = new THREE.MeshStandardMaterial({ color: arena.apronColor, roughness: 0.6 });
+            const apronMesh = new THREE.Mesh(new THREE.BoxGeometry(6.35, 0.72, 6.35), apronMat);
+            apronMesh.position.y = -0.42;
+            arenaGroup.add(apronMesh);
+
+            const postPositions = [[-2.95, -2.95], [2.95, -2.95], [2.95, 2.95], [-2.95, 2.95]];
+            const postColors = [0xdc2626, 0xffffff, 0x2563eb, 0xffffff];
+            postPositions.forEach(([px, pz], idx) => {
+                const post = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.08, 0.08, 1.55, 16),
+                    new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.7, roughness: 0.25 })
+                );
+                post.position.set(px, 0.75, pz);
+                post.castShadow = cfg.shadows;
+                arenaGroup.add(post);
+
+                const pad = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.22, 1.25, 0.22),
+                    new THREE.MeshStandardMaterial({ color: postColors[idx], roughness: 0.45 })
+                );
+                pad.position.set(px * 0.96, 0.75, pz * 0.96);
+                arenaGroup.add(pad);
+            });
+
+            const ropeHeights = [0.45, 0.85, 1.25];
+            ropeHeights.forEach((ry, rIdx) => {
+                const ropeMat = new THREE.MeshStandardMaterial({ color: arena.ropeColors[rIdx], roughness: 0.45 });
+                const spans = [
+                    [0, ry, -2.95, 5.9, 0.032, 0.032],
+                    [0, ry, 2.95, 5.9, 0.032, 0.032],
+                    [-2.95, ry, 0, 0.032, 0.032, 5.9],
+                    [2.95, ry, 0, 0.032, 0.032, 5.9]
+                ];
+                spans.forEach(([sx, sy, sz, w, h, d]) => {
+                    const rope = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ropeMat);
+                    rope.position.set(sx, sy, sz);
+                    arenaGroup.add(rope);
+                });
+            });
+
+            if (arenaId === 'kampung') {
+                const ground = new THREE.Mesh(
+                    new THREE.PlaneGeometry(65, 65),
+                    new THREE.MeshStandardMaterial({ color: 0x261d17, roughness: 0.95 })
+                );
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.y = -0.88;
+                arenaGroup.add(ground);
+
+                const bannerCanvas = document.createElement('canvas');
+                bannerCanvas.width = 512;
+                bannerCanvas.height = 128;
+                const bctx = bannerCanvas.getContext('2d');
+                bctx.fillStyle = '#dc2626';
+                bctx.fillRect(0, 0, 512, 128);
+                bctx.fillStyle = '#facc15';
+                bctx.font = '900 32px Inter, sans-serif';
+                bctx.textAlign = 'center';
+                bctx.fillText('TURNAMEN TINJU KAMPUNG RT 05', 256, 75);
+                const bannerTex = new THREE.CanvasTexture(bannerCanvas);
+                bannerTex.encoding = THREE.sRGBEncoding;
+
+                const spanduk = new THREE.Mesh(
+                    new THREE.BoxGeometry(5.6, 1.1, 0.08),
+                    new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.6 })
+                );
+                spanduk.position.set(0, 2.1, -6.5);
+                arenaGroup.add(spanduk);
+
+                for (let b = -4; b <= 4; b++) {
+                    const bulb = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.11, 8, 8),
+                        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                    );
+                    bulb.position.set(b * 1.1, 3.6 - Math.abs(b) * 0.08, -3.6);
+                    arenaGroup.add(bulb);
+                }
+
+                for (let i = 0; i < 12; i++) {
+                    const ang = (i / 12) * Math.PI * 2;
+                    const dist = 12 + (i % 3) * 2.5;
+                    const house = new THREE.Mesh(
+                        new THREE.BoxGeometry(3.6, 2.8 + (i % 2), 3.2),
+                        new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x57534e : 0x7c2d12, roughness: 0.85 })
+                    );
+                    house.position.set(Math.cos(ang) * dist, 0.5, Math.sin(ang) * dist);
+                    house.lookAt(0, 0.5, 0);
+                    arenaGroup.add(house);
+                }
+            } else if (arenaId === 'sasana') {
+                const floor = new THREE.Mesh(
+                    new THREE.PlaneGeometry(36, 36),
+                    new THREE.MeshStandardMaterial({ color: 0x452715, roughness: 0.8 })
+                );
+                floor.rotation.x = -Math.PI / 2;
+                floor.position.y = -0.88;
+                arenaGroup.add(floor);
+
+                const wallMat = new THREE.MeshStandardMaterial({ color: 0x6b2c1a, roughness: 0.9 });
+                const backWall = new THREE.Mesh(new THREE.BoxGeometry(22, 10, 0.4), wallMat);
+                backWall.position.set(0, 3.5, -8.5);
+                const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 22), wallMat);
+                leftWall.position.set(-8.5, 3.5, 0);
+                const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 22), wallMat);
+                rightWall.position.set(8.5, 3.5, 0);
+                arenaGroup.add(backWall, leftWall, rightWall);
+
+                [-3.5, 3.5].forEach(wx => {
+                    const winPane = new THREE.Mesh(
+                        new THREE.BoxGeometry(2.2, 2.6, 0.45),
+                        new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+                    );
+                    winPane.position.set(wx, 3.2, -8.45);
+                    arenaGroup.add(winPane);
+                });
+
+                [[-5.2, -5.0], [5.2, -5.0], [-5.4, 3.2]].forEach(([bx, bz]) => {
+                    const bag = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.32, 0.32, 1.55, 16),
+                        new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.35 })
+                    );
+                    bag.position.set(bx, 1.6, bz);
+                    arenaGroup.add(bag);
+                });
+            } else if (arenaId === 'gbk') {
+                const floor = new THREE.Mesh(
+                    new THREE.PlaneGeometry(80, 80),
+                    new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 })
+                );
+                floor.rotation.x = -Math.PI / 2;
+                floor.position.y = -0.88;
+                arenaGroup.add(floor);
+
+                const crowdCount = state.graphics === 'low' ? 45 : state.graphics === 'ultra' ? 240 : 130;
+                const crowdGeo = new THREE.SphereGeometry(0.24, 6, 6);
+                for (let c = 0; c < crowdCount; c++) {
+                    const ang = (c / crowdCount) * Math.PI * 2 + (c % 5) * 0.05;
+                    const tier = c % 4;
+                    const rad = 8.4 + tier * 1.4;
+                    const fanMat = new THREE.MeshBasicMaterial({
+                        color: c % 3 === 0 ? 0xef4444 : c % 3 === 1 ? 0xffffff : 0x38bdf8
+                    });
+                    const fan = new THREE.Mesh(crowdGeo, fanMat);
+                    fan.position.set(Math.cos(ang) * rad, tier * 0.75, Math.sin(ang) * rad);
+                    arenaGroup.add(fan);
+                }
+            } else if (arenaId === 'rooftop') {
+                const roof = new THREE.Mesh(
+                    new THREE.BoxGeometry(28, 1, 28),
+                    new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 })
+                );
+                roof.position.y = -1.35;
+                arenaGroup.add(roof);
+
+                for (let s = 0; s < 16; s++) {
+                    const ang = (s / 16) * Math.PI * 2;
+                    const dist = 16 + (s % 4) * 3;
+                    const h = 10 + (s % 5) * 4;
+                    const bldg = new THREE.Mesh(
+                        new THREE.BoxGeometry(3.8, h, 3.8),
+                        new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4, metalness: 0.6 })
+                    );
+                    bldg.position.set(Math.cos(ang) * dist, h / 2 - 8, Math.sin(ang) * dist);
+                    arenaGroup.add(bldg);
+
+                    const strip = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.15, h * 0.85, 0.15),
+                        new THREE.MeshBasicMaterial({ color: s % 2 === 0 ? 0xd946ef : 0x22d3ee })
+                    );
+                    strip.position.set(Math.cos(ang) * (dist - 1.9), h / 2 - 8, Math.sin(ang) * (dist - 1.9));
+                    arenaGroup.add(strip);
+                }
+            }
+        }
+
+        // --- 8. PROCEDURAL SKIN TEXTURE & HUMAN ANATOMY BUILDER ---
+        const skinTexCache = {};
+
+        function getHumanSkinTextures(baseHex, muscleScale, texSize) {
+            const key = `${baseHex}_${muscleScale}_${texSize}`;
+            if (skinTexCache[key]) return skinTexCache[key];
+
+            const c = document.createElement('canvas');
+            c.width = texSize;
+            c.height = texSize;
+            const ctx = c.getContext('2d');
+
+            const bCanvas = document.createElement('canvas');
+            bCanvas.width = texSize;
+            bCanvas.height = texSize;
+            const bctx = bCanvas.getContext('2d');
+
+            const col = new THREE.Color(baseHex);
+            const r = Math.round(col.r * 255);
+            const g = Math.round(col.g * 255);
+            const b = Math.round(col.b * 255);
+
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            ctx.fillRect(0, 0, texSize, texSize);
+
+            bctx.fillStyle = 'rgb(128,128,128)';
+            bctx.fillRect(0, 0, texSize, texSize);
+
+            const grad = ctx.createRadialGradient(
+                texSize * 0.5, texSize * 0.35, texSize * 0.05,
+                texSize * 0.5, texSize * 0.5, texSize * 0.72
+            );
+            grad.addColorStop(0, `rgba(${Math.min(255, r + 20)}, ${Math.max(0, g - 2)}, ${Math.max(0, b - 6)}, 0.30)`);
+            grad.addColorStop(1, `rgba(${Math.max(0, r - 26)}, ${Math.max(0, g - 28)}, ${Math.max(0, b - 28)}, 0.36)`);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, texSize, texSize);
+
+            const poreCount = texSize >= 1024 ? 5200 : texSize >= 512 ? 2200 : 750;
+            for (let i = 0; i < poreCount; i++) {
+                const px = Math.random() * texSize;
+                const py = Math.random() * texSize;
+                const darkPore = Math.random() > 0.45;
+                ctx.fillStyle = darkPore
+                    ? `rgba(${Math.max(0, r - 28)},${Math.max(0, g - 30)},${Math.max(0, b - 30)},0.14)`
+                    : `rgba(${Math.min(255, r + 22)},${Math.min(255, g + 18)},${Math.min(255, b + 15)},0.11)`;
+                ctx.fillRect(px, py, 1.5, 1.5);
+
+                bctx.fillStyle = darkPore ? 'rgb(96,96,96)' : 'rgb(154,154,154)';
+                bctx.fillRect(px, py, 1.5, 1.5);
+            }
+
+            if (muscleScale >= 1.09 && texSize >= 512) {
+                ctx.strokeStyle = `rgba(${Math.max(0, r - 34)},${Math.max(0, g - 40)},${Math.max(0, b - 28)},0.16)`;
+                ctx.lineWidth = texSize >= 1024 ? 2.0 : 1.2;
+                for (let v = 0; v < 9; v++) {
+                    ctx.beginPath();
+                    let vx = (0.15 + Math.random() * 0.7) * texSize;
+                    let vy = Math.random() * texSize * 0.6;
+                    ctx.moveTo(vx, vy);
+                    for (let step = 0; step < 6; step++) {
+                        vx += (Math.random() - 0.5) * (texSize * 0.06);
+                        vy += texSize * 0.08;
+                        ctx.lineTo(vx, vy);
+                    }
+                    ctx.stroke();
+                }
+            }
+
+            const mapTex = new THREE.CanvasTexture(c);
+            mapTex.encoding = THREE.sRGBEncoding;
+
+            const bumpTex = new THREE.CanvasTexture(bCanvas);
+
+            skinTexCache[key] = { mapTex, bumpTex };
+            return skinTexCache[key];
+        }
+
+        function createOrganicMuscleLimb(topR, bellyR, botR, length, radialSegs = 24) {
+            const curve = new THREE.SplineCurve([
+                new THREE.Vector2(Math.max(0.01, topR), 0),
+                new THREE.Vector2(Math.max(0.01, (topR + bellyR) * 0.52), -length * 0.25),
+                new THREE.Vector2(Math.max(0.01, bellyR * 1.06), -length * 0.45),
+                new THREE.Vector2(Math.max(0.01, (bellyR + botR) * 0.48), -length * 0.78),
+                new THREE.Vector2(Math.max(0.01, botR), -length)
+            ]);
+            const pts = curve.getPoints(18);
+            const geo = new THREE.LatheGeometry(pts, radialSegs);
+
+            const pos = geo.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                const x = pos.getX(i);
+                const y = pos.getY(i);
+                const z = pos.getZ(i);
+                const t = Math.abs(y) / Math.max(0.001, length);
+                const belly = Math.sin(t * Math.PI);
+                if (z > 0) {
+                    pos.setZ(i, z * (1 + belly * 0.14));
+                }
+                pos.setX(i, x * 0.94);
+            }
+            geo.computeVertexNormals();
+            return geo;
+        }
+
+        function createBoxerRig(data, isPlayer) {
+            const cfg = GRAPHICS_PRESETS[state.graphics];
+            const root = new THREE.Group();
+
+            const mScale = data.muscleScale;
+            const sScale = data.shoulderScale;
+            const activeGloveColor = isPlayer ? GLOVE_PALETTE[gloveColorIdx] : data.gloveColor;
+
+            const { mapTex, bumpTex } = getHumanSkinTextures(data.skinColor, mScale, cfg.texSize);
+            const skinMat = new THREE.MeshPhysicalMaterial({
+                color: 0xffffff,
+                map: mapTex,
+                bumpMap: bumpTex,
+                bumpScale: 0.004,
+                roughnessMap: bumpTex,
+                roughness: 0.46,
+                metalness: 0.02,
+                clearcoat: cfg.sweatClearcoat,
+                clearcoatRoughness: 0.28,
+                reflectivity: 0.50
+            });
+
+            const shortsCanvas = document.createElement('canvas');
+            shortsCanvas.width = 256;
+            shortsCanvas.height = 256;
+            const sctx = shortsCanvas.getContext('2d');
+            sctx.fillStyle = '#' + data.shortsColor.toString(16).padStart(6, '0');
+            sctx.fillRect(0, 0, 256, 256);
+            sctx.fillStyle = 'rgba(255,255,255,0.06)';
+            for (let i = 0; i < 256; i += 3) {
+                sctx.fillRect(i, 0, 1, 256);
+                sctx.fillRect(0, i, 256, 1);
+            }
+            const shortsTex = new THREE.CanvasTexture(shortsCanvas);
+            shortsTex.encoding = THREE.sRGBEncoding;
+
+            const shortsMat = new THREE.MeshPhysicalMaterial({
+                map: shortsTex,
+                roughness: 0.44,
+                metalness: 0.05,
+                clearcoat: 0.12
+            });
+
+            const beltCanvas = document.createElement('canvas');
+            beltCanvas.width = 512;
+            beltCanvas.height = 128;
+            const bctx = beltCanvas.getContext('2d');
+            bctx.fillStyle = '#' + data.shortsTrim.toString(16).padStart(6, '0');
+            bctx.fillRect(0, 0, 512, 128);
+            bctx.fillStyle = '#09090b';
+            bctx.font = '900 52px Inter, sans-serif';
+            bctx.textAlign = 'center';
+            bctx.fillText(data.name, 256, 82);
+            const beltTex = new THREE.CanvasTexture(beltCanvas);
+            beltTex.encoding = THREE.sRGBEncoding;
+
+            const beltMat = new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.34, metalness: 0.22 });
+
+            const gloveMat = new THREE.MeshPhysicalMaterial({
+                color: activeGloveColor,
+                roughness: 0.22,
+                metalness: 0.12,
+                clearcoat: 0.58,
+                clearcoatRoughness: 0.16
+            });
+
+            const bootMat = new THREE.MeshStandardMaterial({ color: 0x121215, roughness: 0.48, metalness: 0.1 });
+            const soleMat = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.85 });
+            const laceMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+            const hairMat = new THREE.MeshStandardMaterial({ color: data.hairColor, roughness: 0.88 });
+
+            // 1. PELVIS & TRUNKS (Si Culun & Iki wear high-waisted culun shorts)
+            const hipsGroup = new THREE.Group();
+            hipsGroup.position.y = 0.96;
+            root.add(hipsGroup);
+
+            const highWaistOffset = (data.id === 'culun' || data.id === 'iki') ? 0.075 : 0.0;
+            const trunksCurve = new THREE.SplineCurve([
+                new THREE.Vector2(0.01, -0.21),
+                new THREE.Vector2(0.228 * mScale, -0.20),
+                new THREE.Vector2(0.238 * mScale, -0.05),
+                new THREE.Vector2(0.214 * mScale, 0.10 + highWaistOffset),
+                new THREE.Vector2(0.204 * mScale, 0.18 + highWaistOffset),
+                new THREE.Vector2(0.01, 0.18 + highWaistOffset)
+            ]);
+            const trunksGeo = new THREE.LatheGeometry(trunksCurve.getPoints(16), 28);
+            trunksGeo.scale(1.14, 1, 0.88);
+            const tPos = trunksGeo.attributes.position;
+            for (let i = 0; i < tPos.count; i++) {
+                const ang = Math.atan2(tPos.getZ(i), tPos.getX(i));
+                const fold = 1 + Math.sin(ang * 10) * 0.018;
+                tPos.setX(i, tPos.getX(i) * fold);
+                tPos.setZ(i, tPos.getZ(i) * fold);
+            }
+            trunksGeo.computeVertexNormals();
+            const trunks = new THREE.Mesh(trunksGeo, shortsMat);
+            trunks.castShadow = cfg.shadows;
+            hipsGroup.add(trunks);
+
+            const beltGeo = new THREE.CylinderGeometry(0.212 * mScale, 0.216 * mScale, 0.085, 28, 1, true);
+            beltGeo.scale(1.14, 1, 0.88);
+            const belt = new THREE.Mesh(beltGeo, beltMat);
+            belt.position.y = 0.145 + highWaistOffset;
+            belt.rotation.y = Math.PI * 0.5;
+            hipsGroup.add(belt);
+
+            // 2. ORGANIC V-TAPER TORSO
+            const torsoGroup = new THREE.Group();
+            torsoGroup.position.y = 0.16;
+            hipsGroup.add(torsoGroup);
+
+            const torsoCurve = new THREE.SplineCurve([
+                new THREE.Vector2(0.196 * mScale, 0.00),
+                new THREE.Vector2(0.188 * mScale, 0.11),
+                new THREE.Vector2(0.208 * mScale, 0.23),
+                new THREE.Vector2(0.246 * sScale, 0.35),
+                new THREE.Vector2(0.282 * sScale, 0.48),
+                new THREE.Vector2(0.245 * sScale, 0.57),
+                new THREE.Vector2(0.112 * mScale, 0.63)
+            ]);
+            const torsoGeo = new THREE.LatheGeometry(torsoCurve.getPoints(24), 32);
+            torsoGeo.scale(1.20, 1, 0.79);
+
+            const bPos = torsoGeo.attributes.position;
+            for (let i = 0; i < bPos.count; i++) {
+                const vx = bPos.getX(i);
+                const vy = bPos.getY(i);
+                const vz = bPos.getZ(i);
+                if (vz > 0.05 && vy > 0.06 && vy < 0.54 && Math.abs(vx) < 0.032) {
+                    bPos.setZ(i, vz - 0.016 * mScale);
+                }
+                if (vz < -0.05 && Math.abs(vx) < 0.035) {
+                    bPos.setZ(i, vz + 0.018 * mScale);
+                }
+            }
+            torsoGeo.computeVertexNormals();
+            const torsoMesh = new THREE.Mesh(torsoGeo, skinMat);
+            torsoMesh.castShadow = cfg.shadows;
+            torsoGroup.add(torsoMesh);
+
+            [-0.112 * sScale, 0.112 * sScale].forEach(px => {
+                const pecGeo = new THREE.SphereGeometry(0.130 * mScale, 20, 16);
+                pecGeo.scale(1.12, 0.80, 0.56);
+                const pec = new THREE.Mesh(pecGeo, skinMat);
+                pec.position.set(px, 0.445, 0.136 * mScale);
+                pec.rotation.y = px > 0 ? 0.16 : -0.16;
+                torsoGroup.add(pec);
+            });
+
+            const abDepth = (data.id === 'culun' || data.id === 'iki') ? 0.30 : data.id === 'sakha' ? 1.02 : 0.90;
+            for (let row = 0; row < 3; row++) {
+                [-0.048 * mScale, 0.048 * mScale].forEach(ax => {
+                    const abGeo = new THREE.SphereGeometry(0.047 * mScale * abDepth, 14, 12);
+                    abGeo.scale(1.16, 0.84, 0.46);
+                    const ab = new THREE.Mesh(abGeo, skinMat);
+                    ab.position.set(ax, 0.295 - row * 0.076, 0.156 * mScale);
+                    torsoGroup.add(ab);
+                });
+            }
+
+            [-0.205 * mScale, 0.205 * mScale].forEach(ox => {
+                const obGeo = new THREE.SphereGeometry(0.075 * mScale, 12, 10);
+                obGeo.scale(0.65, 1.45, 0.95);
+                const ob = new THREE.Mesh(obGeo, skinMat);
+                ob.position.set(ox, 0.15, 0.03);
+                torsoGroup.add(ob);
+            });
+
+            const trapGeo = new THREE.SphereGeometry(0.195 * sScale, 18, 14);
+            trapGeo.scale(1.38, 0.56, 0.78);
+            const trap = new THREE.Mesh(trapGeo, skinMat);
+            trap.position.set(0, 0.565, -0.02);
+            torsoGroup.add(trap);
+
+            const neckR = data.id === 'ariq' ? 0.118 : 0.086 * mScale;
+            const neckGeo = new THREE.CylinderGeometry(neckR * 0.90, neckR * 1.16, 0.155, 20);
+            const neck = new THREE.Mesh(neckGeo, skinMat);
+            neck.position.set(0, 0.645, 0.01);
+            torsoGroup.add(neck);
+
+            // 3. DETAILED REALISTIC HUMAN HEAD & HAIR STYLES
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 0.795, 0.015);
+            torsoGroup.add(headGroup);
+
+            const craniumGeo = new THREE.SphereGeometry(0.148, 26, 22);
+            craniumGeo.scale(0.90, 1.06, 0.98);
+            const cranium = new THREE.Mesh(craniumGeo, skinMat);
+            cranium.position.y = 0.025;
+            cranium.castShadow = cfg.shadows;
+            headGroup.add(cranium);
+
+            const jawGeo = new THREE.SphereGeometry(0.118, 20, 16);
+            jawGeo.scale(0.86, 0.95, 0.95);
+            const jaw = new THREE.Mesh(jawGeo, skinMat);
+            jaw.position.set(0, -0.042, 0.026);
+            headGroup.add(jaw);
+
+            [-0.075, 0.075].forEach(cx => {
+                const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 10), skinMat);
+                cheek.position.set(cx, -0.004, 0.096);
+                headGroup.add(cheek);
+            });
+
+            const noseBridge = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.064, 12), skinMat);
+            noseBridge.position.set(0, -0.006, 0.146);
+            noseBridge.rotation.x = 0.28;
+            headGroup.add(noseBridge);
+
+            const nostrilMat = new THREE.MeshBasicMaterial({ color: 0x1a0f0a });
+            [-0.009, 0.009].forEach(nx => {
+                const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 8), nostrilMat);
+                nostril.position.set(nx, -0.032, 0.145);
+                headGroup.add(nostril);
+            });
+
+            [-0.132, 0.132].forEach(earX => {
+                const earGeo = new THREE.SphereGeometry(0.028, 12, 10);
+                earGeo.scale(0.42, 1.15, 0.72);
+                const ear = new THREE.Mesh(earGeo, skinMat);
+                ear.position.set(earX, 0.005, -0.005);
+                const earHelix = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.005, 8, 14), skinMat);
+                earHelix.position.set(earX * 1.02, 0.005, -0.005);
+                earHelix.rotation.y = Math.PI / 2;
+                headGroup.add(ear, earHelix);
+            });
+
+            const brow = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.018, 0.032), skinMat);
+            brow.position.set(0, 0.042, 0.132);
+            headGroup.add(brow);
+
+            const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.18 });
+            const irisMat = new THREE.MeshStandardMaterial({
+                color: data.id === 'sakha' ? 0x2563eb : data.id === 'ariq' ? 0x4b3621 : 0x1c140d,
+                roughness: 0.22
+            });
+            const pupilMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+
+            [-0.048, 0.048].forEach(ex => {
+                const eyebrow = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.009, 0.014), hairMat);
+                eyebrow.position.set(ex, 0.046, 0.144);
+                eyebrow.rotation.z = ex > 0 ? 0.08 : -0.08;
+
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.020, 14, 14), scleraMat);
+                eye.position.set(ex, 0.022, 0.128);
+                const iris = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 12), irisMat);
+                iris.position.set(ex, 0.022, 0.141);
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 8), pupilMat);
+                pupil.position.set(ex, 0.022, 0.147);
+
+                headGroup.add(eyebrow, eye, iris, pupil);
+            });
+
+            const lipColor = new THREE.Color(data.skinColor).multiplyScalar(0.76);
+            const lipMat = new THREE.MeshStandardMaterial({ color: lipColor, roughness: 0.42 });
+            const upperLip = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8), lipMat);
+            upperLip.scale.set(1.32, 0.30, 0.52);
+            upperLip.position.set(0, -0.053, 0.133);
+            const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 8), lipMat);
+            lowerLip.scale.set(1.20, 0.32, 0.52);
+            lowerLip.position.set(0, -0.062, 0.131);
+            headGroup.add(upperLip, lowerLip);
+
+            const bruiseMat = new THREE.MeshBasicMaterial({ color: 0x4c1d95, transparent: true, opacity: 0.0 });
+            const bruiseLeft = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 10), bruiseMat);
+            bruiseLeft.scale.set(1, 0.8, 0.4);
+            bruiseLeft.position.set(-0.068, 0.002, 0.122);
+            const bruiseRight = bruiseLeft.clone();
+            bruiseRight.position.x = 0.068;
+            headGroup.add(bruiseLeft, bruiseRight);
+
+            if (data.hairStyle === 'khabib') {
+                const capGeo = new THREE.SphereGeometry(0.155, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.55);
+                capGeo.scale(0.92, 1.06, 1.0);
+                const cap = new THREE.Mesh(capGeo, hairMat);
+                cap.position.set(0, 0.028, -0.004);
+                headGroup.add(cap);
+
+                const beardGeo = new THREE.SphereGeometry(0.126, 22, 18, 0, Math.PI * 2, Math.PI * 0.47, Math.PI * 0.50);
+                beardGeo.scale(0.90, 1.03, 0.98);
+                const beard = new THREE.Mesh(beardGeo, hairMat);
+                beard.position.set(0, -0.038, 0.024);
+                headGroup.add(beard);
+            } else if (data.hairStyle === 'botak_tengah') {
+                // Man: Botak Tengah (bald crown on top center of the head with a rim/ring of hair around sides & back)
+                const rimGeo = new THREE.TorusGeometry(0.133, 0.020, 12, 28);
+                rimGeo.scale(0.94, 1.0, 1.02);
+                const hairRim = new THREE.Mesh(rimGeo, hairMat);
+                hairRim.rotation.x = Math.PI / 2 - 0.12;
+                hairRim.position.set(0, 0.095, -0.008);
+                headGroup.add(hairRim);
+            } else if (data.hairStyle === 'nerd') {
+                // Si Culun & Iki: Side-parted neat hair + thick glasses with glossy lenses
+                const capGeo = new THREE.SphereGeometry(0.153, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
+                capGeo.scale(0.92, 1.05, 0.99);
+                const cap = new THREE.Mesh(capGeo, hairMat);
+                cap.position.set(0, 0.028, -0.002);
+                headGroup.add(cap);
+
+                const partLine = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.01, 0.14), skinMat);
+                partLine.position.set(-0.055, 0.165, 0.02);
+                headGroup.add(partLine);
+
+                const frameMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.22, metalness: 0.45 });
+                const lensMat = new THREE.MeshPhysicalMaterial({
+                    color: 0xe0f2fe,
+                    transparent: true,
+                    opacity: 0.38,
+                    roughness: 0.05,
+                    clearcoat: 1.0
+                });
+                [-0.050, 0.050].forEach(gx => {
+                    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.007, 10, 22), frameMat);
+                    rim.position.set(gx, 0.022, 0.152);
+                    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.034, 18), lensMat);
+                    lens.position.set(gx, 0.022, 0.153);
+                    headGroup.add(rim, lens);
+                });
+                const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.008, 0.008), frameMat);
+                bridge.position.set(0, 0.024, 0.154);
+                headGroup.add(bridge);
+            } else if (data.hairStyle === 'spiky') {
+                const capGeo = new THREE.SphereGeometry(0.154, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.50);
+                capGeo.scale(0.92, 1.08, 1.0);
+                const cap = new THREE.Mesh(capGeo, hairMat);
+                cap.position.set(0, 0.032, -0.002);
+                headGroup.add(cap);
+
+                for (let s = 0; s < 8; s++) {
+                    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.062, 8), hairMat);
+                    tuft.position.set(((s % 3) - 1) * 0.044, 0.176, (Math.floor(s / 3) - 0.5) * 0.048);
+                    tuft.rotation.x = 0.25;
+                    headGroup.add(tuft);
+                }
+            } else {
+                const capGeo = new THREE.SphereGeometry(0.152, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.48);
+                capGeo.scale(0.91, 1.05, 0.99);
+                const cap = new THREE.Mesh(capGeo, hairMat);
+                cap.position.set(0, 0.03, -0.003);
+                headGroup.add(cap);
+            }
+
+            // 4. ORGANIC MUSCULAR ARMS & LACED GLOVES
+            function buildArm(side) {
+                const shoulderPivot = new THREE.Group();
+                shoulderPivot.position.set(side * 0.312 * sScale, 0.505, 0);
+                torsoGroup.add(shoulderPivot);
+
+                const deltGeo = new THREE.SphereGeometry(0.102 * mScale, 18, 16);
+                deltGeo.scale(0.96, 1.16, 0.96);
+                const delt = new THREE.Mesh(deltGeo, skinMat);
+                delt.castShadow = cfg.shadows;
+                shoulderPivot.add(delt);
+
+                const upperArmGeo = createOrganicMuscleLimb(0.084 * mScale, 0.092 * mScale, 0.066 * mScale, 0.30, 22);
+                const upperArm = new THREE.Mesh(upperArmGeo, skinMat);
+                upperArm.castShadow = cfg.shadows;
+                shoulderPivot.add(upperArm);
+
+                const elbowPivot = new THREE.Group();
+                elbowPivot.position.y = -0.30;
+                shoulderPivot.add(elbowPivot);
+
+                const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.064 * mScale, 16, 14), skinMat);
+                elbowPivot.add(elbowJoint);
+
+                const forearmGeo = createOrganicMuscleLimb(0.072 * mScale, 0.078 * mScale, 0.050 * mScale, 0.27, 22);
+                const forearm = new THREE.Mesh(forearmGeo, skinMat);
+                forearm.castShadow = cfg.shadows;
+                elbowPivot.add(forearm);
+
+                const gloveGroup = new THREE.Group();
+                gloveGroup.position.y = -0.28;
+                elbowPivot.add(gloveGroup);
+
+                const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.058, 0.088, 20), beltMat);
+                cuff.position.y = 0.025;
+                gloveGroup.add(cuff);
+
+                const gloveLace = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.065, 0.012), laceMat);
+                gloveLace.position.set(0, 0.022, -0.058);
+                gloveGroup.add(gloveLace);
+
+                const fistGeo = new THREE.SphereGeometry(0.104, 22, 20);
+                fistGeo.scale(0.92, 1.24, 1.06);
+                const fist = new THREE.Mesh(fistGeo, gloveMat);
+                fist.position.set(0, -0.056, 0.01);
+                fist.castShadow = cfg.shadows;
+                gloveGroup.add(fist);
+
+                const thumbGeo = new THREE.SphereGeometry(0.036, 12, 10);
+                thumbGeo.scale(0.85, 1.35, 0.9);
+                const thumb = new THREE.Mesh(thumbGeo, gloveMat);
+                thumb.position.set(-side * 0.068, -0.045, 0.055);
+                thumb.rotation.z = side * 0.35;
+                gloveGroup.add(thumb);
+
+                return { shoulderPivot, elbowPivot, gloveGroup };
+            }
+
+            const leftArm = buildArm(-1);
+            const rightArm = buildArm(1);
+
+            // 5. ORGANIC MUSCULAR LEGS & SOLED BOXING BOOTS
+            function buildLeg(side) {
+                const hipPivot = new THREE.Group();
+                hipPivot.position.set(side * 0.130 * mScale, -0.14, 0);
+                hipsGroup.add(hipPivot);
+
+                const thighGeo = createOrganicMuscleLimb(0.118 * mScale, 0.110 * mScale, 0.076 * mScale, 0.42, 22);
+                const thigh = new THREE.Mesh(thighGeo, skinMat);
+                thigh.castShadow = cfg.shadows;
+                hipPivot.add(thigh);
+
+                const knee = new THREE.Mesh(new THREE.SphereGeometry(0.074 * mScale, 16, 14), skinMat);
+                knee.position.y = -0.42;
+                hipPivot.add(knee);
+
+                const calfGeo = createOrganicMuscleLimb(0.074 * mScale, 0.084 * mScale, 0.050 * mScale, 0.34, 22);
+                const calf = new THREE.Mesh(calfGeo, skinMat);
+                calf.position.y = -0.42;
+                calf.castShadow = cfg.shadows;
+                hipPivot.add(calf);
+
+                const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.054, 0.15, 18), bootMat);
+                bootShaft.position.set(0, -0.72, 0);
+                hipPivot.add(bootShaft);
+
+                const laceStrip = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.12, 0.015), laceMat);
+                laceStrip.position.set(0, -0.72, 0.052);
+                hipPivot.add(laceStrip);
+
+                const footGeo = new THREE.SphereGeometry(0.068, 18, 14);
+                footGeo.scale(0.88, 0.62, 1.85);
+                const foot = new THREE.Mesh(footGeo, bootMat);
+                foot.position.set(0, -0.785, 0.048);
+                foot.castShadow = cfg.shadows;
+                hipPivot.add(foot);
+
+                const soleGeo = new THREE.BoxGeometry(0.115, 0.022, 0.245);
+                const sole = new THREE.Mesh(soleGeo, soleMat);
+                sole.position.set(0, -0.818, 0.048);
+                hipPivot.add(sole);
+
+                return { hipPivot };
+            }
+
+            const leftLeg = buildLeg(-1);
+            const rightLeg = buildLeg(1);
+
+            root.scale.setScalar(data.heightScale);
+
+            return {
+                data,
+                isPlayer,
+                root,
+                hipsGroup,
+                torsoGroup,
+                headGroup,
+                bruiseMat,
+                skinMat,
+                leftArm,
+                rightArm,
+                leftLeg,
+                rightLeg,
+                hp: 100,
+                maxHp: 100,
+                stamina: 100,
+                maxStamina: 100,
+                rage: 0,
+                pos: new THREE.Vector3(0, 0, isPlayer ? 1.55 : -1.55),
+                isBlocking: false,
+                action: 'idle',
+                actionTimer: 0,
+                actionDuration: 0,
+                hasDealtDamage: false,
+                aiCooldown: 0.6
+            };
+        }
+
+        let playerBoxer = null;
+        let aiBoxer = null;
+        let studioPreviewBoxer = null;
+
+        function clearFightersGroup() {
+            while (fightersGroup.children.length > 0) {
+                fightersGroup.remove(fightersGroup.children[0]);
+            }
+        }
+
+        function spawnStudioPreviewFighter() {
+            clearFightersGroup();
+            const pData = FIGHTERS.find(f => f.id === state.selectedPlayerId) || FIGHTERS[0];
+            studioPreviewBoxer = createBoxerRig(pData, true);
+            studioPreviewBoxer.pos.set(0, 0, 0);
+            studioPreviewBoxer.root.position.set(0, 0, 0);
+            fightersGroup.add(studioPreviewBoxer.root);
+        }
+
+        function spawnFighters() {
+            clearFightersGroup();
+            studioPreviewBoxer = null;
+            const pData = FIGHTERS.find(f => f.id === state.selectedPlayerId) || FIGHTERS[0];
+            const oData = FIGHTERS.find(f => f.id === state.selectedOpponentId) || FIGHTERS[1];
+
+            playerBoxer = createBoxerRig(pData, true);
+            aiBoxer = createBoxerRig(oData, false);
+
+            if (pData.isBeginner) {
+                playerBoxer.maxHp = 125;
+                playerBoxer.hp = 125;
+            }
+
+            fightersGroup.add(playerBoxer.root, aiBoxer.root);
+            resetPositionsForRound();
+        }
+
+        function resetPositionsForRound() {
+            if (!playerBoxer || !aiBoxer) return;
+            playerBoxer.pos.set(0, 0, 1.45);
+            aiBoxer.pos.set(0, 0, -1.45);
+            playerBoxer.action = 'idle';
+            aiBoxer.action = 'idle';
+            playerBoxer.isBlocking = false;
+            aiBoxer.isBlocking = false;
+            playerBoxer.stamina = 100;
+            aiBoxer.stamina = 100;
+            playerBoxer.root.rotation.set(0, Math.PI, 0);
+            aiBoxer.root.rotation.set(0, 0, 0);
+        }
+
+        // --- 9. SWEAT DROPLETS & IMPACT PARTICLES ---
+        const activeParticles = [];
+        function spawnImpactParticles(worldPos, isHeavy) {
+            const cfg = GRAPHICS_PRESETS[state.graphics];
+            if (cfg.particles <= 0) return;
+            const count = isHeavy ? cfg.particles : Math.ceil(cfg.particles * 0.55);
+            const geo = new THREE.SphereGeometry(isHeavy ? 0.032 : 0.022, 6, 6);
+            const mat = new THREE.MeshBasicMaterial({ color: isHeavy ? 0xfacc15 : 0xe0f2fe });
+
+            for (let i = 0; i < count; i++) {
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.copy(worldPos);
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 4.8,
+                    Math.random() * 3.4 + 0.8,
+                    (Math.random() - 0.5) * 4.8
+                );
+                particlesGroup.add(mesh);
+                activeParticles.push({ mesh, vel, life: 0.45 + Math.random() * 0.25 });
+            }
+        }
+
+        function updateParticles(dt) {
+            for (let i = activeParticles.length - 1; i >= 0; i--) {
+                const p = activeParticles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    particlesGroup.remove(p.mesh);
+                    activeParticles.splice(i, 1);
+                } else {
+                    p.vel.y -= 9.8 * dt;
+                    p.mesh.position.addScaledVector(p.vel, dt);
+                    p.mesh.scale.setScalar(Math.max(0.1, p.life * 2));
+                }
+            }
+        }
+
+        // --- 10. COMBAT MECHANICS, SPECIAL RAGE COMBO & IMPACT POPUPS ---
+        const PUNCH_CONFIG = {
+            jab: { dur: 0.25, stam: 7, dmg: 6.5, range: 1.54, heavy: false, word: 'JAB!' },
+            hook: { dur: 0.40, stam: 14, dmg: 14.0, range: 1.52, heavy: true, word: 'HOOK!' },
+            uppercut: { dur: 0.44, stam: 17, dmg: 16.8, range: 1.46, heavy: true, word: 'UPPERCUT!' },
+            special: { dur: 0.68, stam: 0, dmg: 28.0, range: 1.75, heavy: true, word: 'RAGE COMBO!!' },
+            dodge: { dur: 0.32, stam: 10, dmg: 0, range: 0, heavy: false, word: '' }
+        };
+
+        function triggerImpactWord(word, colorClass = 'text-amber-300') {
+            if (!word) return;
+            const el = document.getElementById('impact-word');
+            el.textContent = word;
+            el.className = `font-arcade text-4xl sm:text-6xl ${colorClass} drop-shadow-[0_5px_0_#7f1d1d] impact-text-anim`;
+            void el.offsetWidth;
+        }
+
+        function startFighterAction(fighter, type) {
+            if (state.mode !== 'fighting') return;
+            if (fighter.action !== 'idle' && fighter.action !== 'hit') return;
+            const cfg = PUNCH_CONFIG[type];
+            if (!cfg) return;
+
+            if (type === 'special') {
+                if (fighter.rage < 100) return;
+                fighter.rage = 0;
+            } else {
+                if (fighter.stamina < cfg.stam) return;
+                fighter.stamina = Math.max(0, fighter.stamina - cfg.stam);
+            }
+
+            fighter.isBlocking = false;
+            fighter.action = type;
+            fighter.actionTimer = 0;
+            fighter.actionDuration = cfg.dur / (0.85 + (fighter.data.speed / 250));
+            fighter.hasDealtDamage = false;
+
+            if (fighter.isPlayer && type !== 'dodge') {
+                state.stats.thrown++;
+            }
+            AudioSys.playWhoosh();
+        }
+
+        function triggerPlayerAction(type) {
+            if (!playerBoxer) return;
+            startFighterAction(playerBoxer, type);
+        }
+
+        function setPlayerBlock(blocking) {
+            if (!playerBoxer || state.mode !== 'fighting') return;
+            playerBoxer.isBlocking = blocking && playerBoxer.stamina > 5;
+        }
+
+        function evaluatePunchHit(attacker, defender) {
+            const cfg = PUNCH_CONFIG[attacker.action];
+            if (!cfg || cfg.dmg <= 0) return;
+
+            const dist = attacker.pos.distanceTo(defender.pos);
+            const effectiveRange = cfg.range * (0.9 + attacker.data.heightScale * 0.14);
+
+            if (dist <= effectiveRange) {
+                if (defender.action === 'dodge') {
+                    if (attacker.isPlayer) showBanner('MELESET! LAWAN MENGELAK');
+                    return;
+                }
+
+                if (defender.data.isBeginner && attacker.action === 'jab' && Math.random() < 0.28) {
+                    showBanner(`${defender.data.name} PENDEK — JAB TINGGI MELESET!`);
+                    return;
+                }
+
+                const powerMult = 0.74 + (attacker.data.power / 165);
+                let finalDmg = cfg.dmg * powerMult;
+
+                const autoGuardActive = defender.data.isBeginner && defender.action === 'idle' && !defender.isBlocking && Math.random() < 0.32;
+
+                if ((defender.isBlocking || autoGuardActive) && defender.stamina > 4) {
+                    finalDmg *= defender.data.isBeginner ? 0.14 : 0.24;
+                    defender.stamina = Math.max(0, defender.stamina - cfg.stam * 0.65);
+                    AudioSys.playBlock();
+                    if (attacker.isPlayer) {
+                        showBanner('DIBLOCK LAWAN!');
+                    } else if (autoGuardActive) {
+                        showBanner(`AUTO-GUARD ${defender.data.name} AKTIF!`);
+                    }
+                } else {
+                    defender.action = 'hit';
+                    defender.actionTimer = 0;
+                    defender.actionDuration = cfg.heavy ? 0.28 : 0.16;
+                    defender.isBlocking = false;
+                    AudioSys.playPunch(cfg.heavy, attacker.action === 'special');
+
+                    const pushDir = new THREE.Vector3().subVectors(defender.pos, attacker.pos).normalize();
+                    defender.pos.addScaledVector(pushDir, attacker.action === 'special' ? 0.42 : cfg.heavy ? 0.26 : 0.12);
+
+                    const hitPoint = defender.pos.clone().add(new THREE.Vector3(0, 1.45 * defender.data.heightScale, 0));
+                    spawnImpactParticles(hitPoint, cfg.heavy);
+
+                    attacker.rage = Math.min(100, attacker.rage + (cfg.heavy ? 22 : 12));
+                    defender.rage = Math.min(100, defender.rage + 10);
+
+                    if (attacker.isPlayer) {
+                        state.stats.landed++;
+                        state.stats.combo++;
+                        state.stats.maxCombo = Math.max(state.stats.maxCombo, state.stats.combo);
+                        state.cameraShake = attacker.action === 'special' ? 0.38 : cfg.heavy ? 0.22 : 0.08;
+                        triggerImpactWord(cfg.word, attacker.action === 'special' ? 'text-rose-400' : 'text-amber-300');
+                        showBanner(`${cfg.word} ${state.stats.combo > 1 ? state.stats.combo + 'x COMBO!' : ''}`);
+                    } else {
+                        state.stats.combo = 0;
+                        state.cameraShake = cfg.heavy ? 0.28 : 0.12;
+                        triggerDamageVignette();
+                    }
+                }
+
+                defender.hp = Math.max(0, defender.hp - finalDmg);
+                if (defender.hp <= 0) {
+                    triggerKnockdown(defender);
+                }
+            }
+        }
+
+        function triggerKnockdown(downed) {
+            state.mode = 'knockdown';
+            downed.action = 'knocked';
+            downed.actionTimer = 0;
+            state.downedFighter = downed;
+            state.knockdownCount = 0;
+            state.knockdownTimer = 0;
+            state.getupMeter = 0;
+
+            if (state.graphics === 'ultra' || state.graphics === 'high') {
+                state.slowMoFactor = 0.32;
+                setTimeout(() => { state.slowMoFactor = 1.0; }, 1400);
+            }
+
+            AudioSys.playPunch(true, true);
+            AudioSys.playCrowdCheer();
+            triggerImpactWord('DOWN!', 'text-red-500');
+            showRingAnnouncement('KNOCKDOWN!', `${downed.data.name} TERJATUH!`, 0);
+
+            if (downed.isPlayer) {
+                document.getElementById('getup-progress').textContent = '0';
+                document.getElementById('getup-container').classList.remove('hidden');
+            } else {
+                document.getElementById('getup-container').classList.add('hidden');
+            }
+        }
+
+        function tapToGetUp() {
+            if (state.mode !== 'knockdown' || !state.downedFighter || !state.downedFighter.isPlayer) return;
+            state.getupMeter = Math.min(100, state.getupMeter + 14);
+            document.getElementById('getup-progress').textContent = state.getupMeter;
+            if (state.getupMeter >= 100) {
+                reviveDownedFighter(playerBoxer);
+            }
+        }
+
+        function reviveDownedFighter(fighter) {
+            document.getElementById('getup-container').classList.add('hidden');
+            fighter.hp = fighter.maxHp * 0.35;
+            fighter.action = 'idle';
+            fighter.root.rotation.x = 0;
+            fighter.root.position.y = 0;
+            state.mode = 'fighting';
+            showRingAnnouncement('BANGKIT!', `${fighter.data.name} KEMBALI BERTARUNG!`, 1100);
+        }
+
+        // --- 11. AI OPPONENT BRAIN ---
+        function updateAI(dt) {
+            if (state.mode !== 'fighting' || !aiBoxer || !playerBoxer) return;
+
+            const toPlayer = new THREE.Vector3().subVectors(playerBoxer.pos, aiBoxer.pos);
+            const dist = toPlayer.length();
+            const dir = toPlayer.clone().normalize();
+
+            const diffMult = { easy: 1.5, normal: 1.0, hard: 0.72, pro: 0.52 }[state.difficulty] || 1.0;
+            const beginnerFactor = playerBoxer.data.isBeginner ? 1.40 : 1.0;
+
+            const speed = (1.65 + aiBoxer.data.speed * 0.012) * dt;
+            if (aiBoxer.action === 'idle') {
+                if (dist > 1.44) {
+                    aiBoxer.pos.addScaledVector(dir, speed);
+                } else if (dist < 1.04) {
+                    aiBoxer.pos.addScaledVector(dir, -speed * 0.8);
+                } else {
+                    const strafe = new THREE.Vector3(-dir.z, 0, dir.x);
+                    aiBoxer.pos.addScaledVector(strafe, Math.sin(performance.now() * 0.0022) * speed * 0.65);
+                }
+            }
+
+            aiBoxer.aiCooldown -= dt;
+            if (aiBoxer.aiCooldown <= 0 && aiBoxer.action === 'idle') {
+                if (aiBoxer.rage >= 100 && dist <= 1.75) {
+                    startFighterAction(aiBoxer, 'special');
+                    aiBoxer.aiCooldown = 0.8 * diffMult;
+                    return;
+                }
+
+                if (playerBoxer.action !== 'idle' && playerBoxer.action !== 'hit' && Math.random() < 0.45) {
+                    if (Math.random() < 0.65 && aiBoxer.stamina > 15) {
+                        aiBoxer.isBlocking = true;
+                        aiBoxer.aiCooldown = 0.42 * diffMult * beginnerFactor;
+                    } else {
+                        startFighterAction(aiBoxer, 'dodge');
+                        aiBoxer.aiCooldown = 0.62 * diffMult * beginnerFactor;
+                    }
+                } else if (dist <= 1.65 && aiBoxer.stamina > 18) {
+                    aiBoxer.isBlocking = false;
+                    const roll = Math.random();
+                    const punch = roll < 0.48 ? 'jab' : roll < 0.80 ? 'hook' : 'uppercut';
+                    startFighterAction(aiBoxer, punch);
+                    aiBoxer.aiCooldown = (0.52 + Math.random() * 0.5) * diffMult * beginnerFactor;
+                } else {
+                    aiBoxer.isBlocking = false;
+                    aiBoxer.aiCooldown = 0.32 * diffMult;
+                }
+            }
+        }
+
+        // --- 12. INPUT HANDLING ---
+        const input = { moveX: 0, moveZ: 0, keys: {} };
+
+        const joyZone = document.getElementById('joystick-zone');
+        const joyKnob = document.getElementById('joystick-knob');
+        let joyActive = false;
+        let joyOrigin = { x: 0, y: 0 };
+
+        joyZone.addEventListener('pointerdown', (e) => {
+            joyActive = true;
+            const rect = joyZone.getBoundingClientRect();
+            joyOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            updateJoystick(e.clientX, e.clientY);
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (joyActive) updateJoystick(e.clientX, e.clientY);
+            if (studioDragging && state.mode === 'menu') {
+                const dx = e.clientX - studioLastX;
+                studioLastX = e.clientX;
+                state.studioYaw += dx * 0.012;
+            }
+        });
+        window.addEventListener('pointerup', () => {
+            if (joyActive) {
+                joyActive = false;
+                input.moveX = 0;
+                input.moveZ = 0;
+                joyKnob.style.transform = 'translate(0px, 0px)';
+            }
+            studioDragging = false;
+        });
+
+        function updateJoystick(clientX, clientY) {
+            const maxRadius = 42;
+            let dx = clientX - joyOrigin.x;
+            let dy = clientY - joyOrigin.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxRadius) {
+                dx = (dx / dist) * maxRadius;
+                dy = (dy / dist) * maxRadius;
+            }
+            joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            input.moveX = dx / maxRadius;
+            input.moveZ = dy / maxRadius;
+        }
+
+        let studioDragging = false;
+        let studioLastX = 0;
+        const studioZone = document.getElementById('studio-drag-zone');
+        studioZone.addEventListener('pointerdown', (e) => {
+            studioDragging = true;
+            studioLastX = e.clientX;
+        });
+
+        window.addEventListener('keydown', (e) => {
+            const code = e.code;
+            input.keys[code] = true;
+
+            if (state.mode === 'knockdown' && code === 'Space') {
+                e.preventDefault();
+                tapToGetUp();
+                return;
+            }
+
+            if (state.mode !== 'fighting') return;
+
+            if (code === 'KeyJ' || code === 'KeyZ') triggerPlayerAction('jab');
+            if (code === 'KeyK' || code === 'KeyX') triggerPlayerAction('hook');
+            if (code === 'KeyL' || code === 'KeyC') triggerPlayerAction('uppercut');
+            if (code === 'KeyR') triggerPlayerAction('special');
+            if (code === 'ShiftLeft' || code === 'ShiftRight') triggerPlayerAction('dodge');
+            if (code === 'Space') {
+                e.preventDefault();
+                setPlayerBlock(true);
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            input.keys[e.code] = false;
+            if (e.code === 'Space') setPlayerBlock(false);
+        });
+
+        function updatePlayerMovement(dt) {
+            if (state.mode !== 'fighting' || !playerBoxer || !aiBoxer) return;
+
+            let mx = input.moveX;
+            let mz = input.moveZ;
+
+            if (input.keys['KeyW'] || input.keys['ArrowUp']) mz -= 1;
+            if (input.keys['KeyS'] || input.keys['ArrowDown']) mz += 1;
+            if (input.keys['KeyA'] || input.keys['ArrowLeft']) mx -= 1;
+            if (input.keys['KeyD'] || input.keys['ArrowRight']) mx += 1;
+
+            const len = Math.hypot(mx, mz);
+            if (len > 0.05) {
+                mx /= Math.max(1, len);
+                mz /= Math.max(1, len);
+
+                const forward = new THREE.Vector3().subVectors(aiBoxer.pos, playerBoxer.pos).setY(0).normalize();
+                const right = new THREE.Vector3(-forward.z, 0, forward.x);
+
+                const moveSpeed = (2.15 + playerBoxer.data.speed * 0.014) * (playerBoxer.isBlocking ? 0.5 : 1.0);
+                playerBoxer.pos.addScaledVector(forward, -mz * moveSpeed * dt);
+                playerBoxer.pos.addScaledVector(right, mx * moveSpeed * dt);
+            }
+        }
+
+        // --- 13. SKELETAL PROCEDURAL ANIMATION ---
+        function animateFighter(fighter, opponent, dt, timeSec) {
+            const bound = 2.65;
+            fighter.pos.x = Math.max(-bound, Math.min(bound, fighter.pos.x));
+            fighter.pos.z = Math.max(-bound, Math.min(bound, fighter.pos.z));
+
+            if (opponent && fighter.action !== 'knocked') {
+                const diff = new THREE.Vector3().subVectors(fighter.pos, opponent.pos);
+                const dist = diff.length();
+                if (dist < 0.78 && dist > 0.001) {
+                    diff.normalize();
+                    fighter.pos.addScaledVector(diff, (0.78 - dist) * 0.5);
+                }
+            }
+
+            fighter.root.position.copy(fighter.pos);
+
+            if (opponent && fighter.action !== 'knocked') {
+                const targetAngle = Math.atan2(opponent.pos.x - fighter.pos.x, opponent.pos.z - fighter.pos.z);
+                fighter.root.rotation.y = targetAngle;
+            }
+
+            if (fighter.action === 'idle') {
+                const baseRegen = 12 + fighter.data.stamina * 0.07;
+                const regenRate = fighter.data.isBeginner ? baseRegen * 2.0 : baseRegen;
+                fighter.stamina = Math.min(fighter.maxStamina, fighter.stamina + regenRate * dt);
+            }
+
+            const hpRatio = Math.max(0, fighter.hp / fighter.maxHp);
+            if (fighter.bruiseMat) {
+                fighter.bruiseMat.opacity = Math.max(0, (1 - hpRatio) * 0.58);
+            }
+
+            const stamRatio = Math.max(0, fighter.stamina / fighter.maxStamina);
+            if (fighter.skinMat && fighter.skinMat.clearcoat !== undefined) {
+                const baseClear = GRAPHICS_PRESETS[state.graphics].sweatClearcoat;
+                fighter.skinMat.clearcoat = Math.min(0.92, baseClear + (1 - stamRatio) * 0.42);
+            }
+
+            const bounce = Math.sin(timeSec * 7.5 + (fighter.isPlayer ? 0 : 2)) * 0.024;
+            fighter.hipsGroup.position.y = 0.96 + bounce;
+            fighter.torsoGroup.rotation.set(0.08, 0, 0);
+            fighter.headGroup.rotation.set(0, 0, 0);
+
+            let lShX = -0.75, lShY = 0.25, lShZ = 0.15, lElX = -1.65;
+            let rShX = -0.82, rShY = -0.25, rShZ = -0.15, rElX = -1.75;
+
+            if (fighter.isBlocking) {
+                lShX = -1.35; lShY = 0.45; lElX = -2.05;
+                rShX = -1.35; rShY = -0.45; rElX = -2.05;
+                fighter.torsoGroup.rotation.x = 0.18;
+            }
+
+            if (fighter.action !== 'idle') {
+                fighter.actionTimer += dt;
+                const progress = Math.min(1, fighter.actionTimer / Math.max(0.01, fighter.actionDuration));
+                const curve = Math.sin(progress * Math.PI);
+
+                if (fighter.action === 'jab') {
+                    lShX = -0.75 - curve * 0.82;
+                    lElX = -1.65 + curve * 1.48;
+                    fighter.torsoGroup.rotation.y = -curve * 0.28;
+                } else if (fighter.action === 'hook') {
+                    lShX = -1.45;
+                    lShY = 0.6 - curve * 1.15;
+                    lElX = -1.45;
+                    fighter.torsoGroup.rotation.y = curve * 0.52;
+                } else if (fighter.action === 'uppercut') {
+                    rShX = -0.3 - curve * 1.35;
+                    rElX = -1.85 + curve * 0.45;
+                    fighter.torsoGroup.rotation.x = 0.2 - curve * 0.32;
+                } else if (fighter.action === 'special') {
+                    const flurry = Math.sin(progress * Math.PI * 4);
+                    lShX = -1.1 - Math.max(0, flurry) * 0.6;
+                    lElX = -1.2 + Math.max(0, flurry) * 1.1;
+                    rShX = -1.1 - Math.max(0, -flurry) * 0.6;
+                    rElX = -1.2 + Math.max(0, -flurry) * 1.1;
+                    fighter.torsoGroup.rotation.y = flurry * 0.42;
+                } else if (fighter.action === 'dodge') {
+                    fighter.torsoGroup.rotation.z = curve * 0.48;
+                    fighter.hipsGroup.position.y = 0.96 - curve * 0.18;
+                } else if (fighter.action === 'hit') {
+                    fighter.torsoGroup.rotation.x = -curve * 0.36;
+                    fighter.headGroup.rotation.x = -curve * 0.45;
+                } else if (fighter.action === 'knocked') {
+                    const fall = Math.min(1, fighter.actionTimer / 0.55);
+                    fighter.root.rotation.x = -fall * (Math.PI / 2);
+                    fighter.root.position.y = fall * 0.22;
+                    return;
+                }
+
+                if (progress >= 0.45 && !fighter.hasDealtDamage && opponent && opponent.action !== 'knocked') {
+                    fighter.hasDealtDamage = true;
+                    evaluatePunchHit(fighter, opponent);
+                }
+
+                if (progress >= 1 && fighter.action !== 'knocked') {
+                    fighter.action = 'idle';
+                }
+            }
+
+            fighter.leftArm.shoulderPivot.rotation.set(lShX, lShY, lShZ);
+            fighter.leftArm.elbowPivot.rotation.x = lElX;
+            fighter.rightArm.shoulderPivot.rotation.set(rShX, rShY, rShZ);
+            fighter.rightArm.elbowPivot.rotation.x = rElX;
+
+            const legSwing = Math.sin(timeSec * 8) * 0.11;
+            fighter.leftLeg.hipPivot.rotation.x = -0.14 + legSwing;
+            fighter.rightLeg.hipPivot.rotation.x = 0.17 - legSwing;
+        }
+
+        // --- 14. DYNAMIC CAMERA CONTROLLER ---
+        function cycleCameraAngle() {
+            state.cameraMode = (state.cameraMode + 1) % 3;
+            const labels = ['Kamera TV Broadcast', 'Kamera Over-the-Shoulder', 'Kamera Close Ring'];
+            showBanner(labels[state.cameraMode]);
+        }
+
+        function updateCamera(dt, timeSec) {
+            if (state.mode === 'menu') {
+                if (!studioDragging) state.studioYaw += dt * 0.42;
+                if (studioPreviewBoxer) {
+                    studioPreviewBoxer.root.rotation.y = state.studioYaw;
+                    const bounce = Math.sin(timeSec * 5) * 0.015;
+                    studioPreviewBoxer.hipsGroup.position.y = 0.96 + bounce;
+                    studioPreviewBoxer.leftArm.shoulderPivot.rotation.set(-0.75, 0.25, 0.15);
+                    studioPreviewBoxer.leftArm.elbowPivot.rotation.x = -1.65;
+                    studioPreviewBoxer.rightArm.shoulderPivot.rotation.set(-0.82, -0.25, -0.15);
+                    studioPreviewBoxer.rightArm.elbowPivot.rotation.x = -1.75;
+                }
+                camera.position.lerp(new THREE.Vector3(0, 1.38, 3.05), Math.min(1, dt * 7));
+                camera.lookAt(0, 1.08, 0);
+                return;
+            }
+
+            if (!playerBoxer || !aiBoxer) return;
+
+            const midPoint = new THREE.Vector3().addVectors(playerBoxer.pos, aiBoxer.pos).multiplyScalar(0.5);
+            const pToAi = new THREE.Vector3().subVectors(aiBoxer.pos, playerBoxer.pos).normalize();
+            const sideVec = new THREE.Vector3(-pToAi.z, 0, pToAi.x);
+
+            let desiredPos = new THREE.Vector3();
+            let lookTarget = midPoint.clone().add(new THREE.Vector3(0, 1.25, 0));
+
+            if (state.cameraMode === 0) {
+                desiredPos.copy(midPoint)
+                    .addScaledVector(sideVec, 4.35)
+                    .addScaledVector(pToAi, -1.25)
+                    .add(new THREE.Vector3(0, 2.32, 0));
+            } else if (state.cameraMode === 1) {
+                desiredPos.copy(playerBoxer.pos)
+                    .addScaledVector(pToAi, -2.05)
+                    .addScaledVector(sideVec, 0.72)
+                    .add(new THREE.Vector3(0, 1.82, 0));
+                lookTarget.copy(aiBoxer.pos).add(new THREE.Vector3(0, 1.35, 0));
+            } else {
+                desiredPos.copy(midPoint)
+                    .addScaledVector(sideVec, 3.05)
+                    .add(new THREE.Vector3(0, 1.72, 0));
+            }
+
+            if (state.cameraShake > 0) {
+                desiredPos.x += (Math.random() - 0.5) * state.cameraShake;
+                desiredPos.y += (Math.random() - 0.5) * state.cameraShake;
+                state.cameraShake = Math.max(0, state.cameraShake - dt * 1.4);
+            }
+
+            camera.position.lerp(desiredPos, Math.min(1, dt * 6.5));
+            camera.lookAt(lookTarget);
+        }
+
+        // --- 15. HUD & MATCH FLOW ---
+        let bannerTimeout = null;
+        function showBanner(text) {
+            const el = document.getElementById('hud-banner');
+            el.textContent = text;
+            el.classList.remove('opacity-0');
+            clearTimeout(bannerTimeout);
+            bannerTimeout = setTimeout(() => el.classList.add('opacity-0'), 1400);
+        }
+
+        function triggerDamageVignette() {
+            const el = document.getElementById('damage-overlay');
+            el.classList.remove('damage-vignette');
+            void el.offsetWidth;
+            el.classList.add('damage-vignette');
+        }
+
+        function showRingAnnouncement(main, sub, durationMs = 1500) {
+            const box = document.getElementById('ring-announcement');
+            document.getElementById('announce-main').textContent = main;
+            document.getElementById('announce-sub').textContent = sub;
+            box.classList.remove('hidden');
+            if (durationMs > 0) {
+                setTimeout(() => box.classList.add('hidden'), durationMs);
+            }
+        }
+
+        function updateHUD() {
+            if (!playerBoxer || !aiBoxer) return;
+            const p1Pct = Math.max(0, Math.round((playerBoxer.hp / playerBoxer.maxHp) * 100));
+            const p2Pct = Math.max(0, Math.round((aiBoxer.hp / aiBoxer.maxHp) * 100));
+
+            document.getElementById('hud-p1-hp').style.width = p1Pct + '%';
+            document.getElementById('hud-p1-hp-text').textContent = p1Pct + '%';
+            document.getElementById('hud-p1-stam').style.width = Math.round(playerBoxer.stamina) + '%';
+            document.getElementById('hud-p1-rage').style.width = Math.round(playerBoxer.rage) + '%';
+
+            const specBtn = document.getElementById('btn-special');
+            if (playerBoxer.rage >= 100) specBtn.classList.remove('hidden');
+            else specBtn.classList.add('hidden');
+
+            document.getElementById('hud-p2-hp').style.width = p2Pct + '%';
+            document.getElementById('hud-p2-hp-text').textContent = p2Pct + '%';
+            document.getElementById('hud-p2-stam').style.width = Math.round(aiBoxer.stamina) + '%';
+
+            const mins = Math.floor(state.roundTime / 60);
+            const secs = Math.floor(state.roundTime % 60);
+            document.getElementById('hud-timer').textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            document.getElementById('hud-round').textContent = `RONDE ${state.round}/${state.maxRounds}`;
+        }
+
+        function startMatch() {
+            AudioSys.init();
+            document.getElementById('screen-menu').classList.add('hidden');
+            document.getElementById('screen-end').classList.add('hidden');
+            document.getElementById('screen-hud').classList.remove('hidden');
+
+            state.round = 1;
+            state.roundTime = 90;
+            state.stats = { landed: 0, thrown: 0, combo: 0, maxCombo: 0 };
+
+            buildArena(state.selectedArenaId);
+            spawnFighters();
+
+            document.getElementById('hud-p1-name').textContent = playerBoxer.data.name;
+            document.getElementById('hud-p2-name').textContent = aiBoxer.data.name;
+
+            beginRoundSequence();
+        }
+
+        function beginRoundSequence() {
+            state.mode = 'intro';
+            resetPositionsForRound();
+            updateHUD();
+            AudioSys.playBell();
+            showRingAnnouncement('FIGHT!', `RONDE ${state.round} DARI ${state.maxRounds}`, 1400);
+            setTimeout(() => {
+                if (state.mode === 'intro') state.mode = 'fighting';
+            }, 1200);
+        }
+
+        function handleKnockdownCount(dt) {
+            state.knockdownTimer += dt;
+            if (state.knockdownTimer >= 1.0) {
+                state.knockdownTimer = 0;
+                state.knockdownCount++;
+                if (state.knockdownCount <= 10) {
+                    showRingAnnouncement(String(state.knockdownCount), 'HITUNGAN WASIT (1-10)...', 0);
+                    if (!state.downedFighter.isPlayer && state.knockdownCount === 8 && Math.random() < 0.35) {
+                        reviveDownedFighter(aiBoxer);
+                        return;
+                    }
+                } else {
+                    document.getElementById('getup-container').classList.add('hidden');
+                    triggerImpactWord('K.O.!', 'text-amber-400');
+                    const playerWon = state.downedFighter === aiBoxer;
+                    finishMatch(
+                        playerWon ? 'MENANG K.O.!' : 'KALAH K.O.!',
+                        playerWon
+                            ? `${playerBoxer.data.name} menumbangkan ${aiBoxer.data.name} lewat hitungan 10!`
+                            : `${aiBoxer.data.name} menjatuhkan ${playerBoxer.data.name} di Ronde ${state.round}!`
+                    );
+                }
+            }
+        }
+
+        function endRoundByTime() {
+            AudioSys.playBell();
+            if (state.round < state.maxRounds) {
+                state.round++;
+                state.roundTime = 90;
+                playerBoxer.hp = Math.min(playerBoxer.maxHp, playerBoxer.hp + 20);
+                aiBoxer.hp = Math.min(aiBoxer.maxHp, aiBoxer.hp + 20);
+                beginRoundSequence();
+            } else {
+                const p1Score = playerBoxer.hp / playerBoxer.maxHp;
+                const p2Score = aiBoxer.hp / aiBoxer.maxHp;
+                const playerWon = p1Score >= p2Score;
+                finishMatch(
+                    playerWon ? 'MENANG ANGKA!' : 'KALAH ANGKA!',
+                    `Keputusan Juri 3 Ronde: ${playerBoxer.data.name} (${Math.round(p1Score * 100)}%) vs ${aiBoxer.data.name} (${Math.round(p2Score * 100)}%)`
+                );
+            }
+        }
+
+        function finishMatch(title, subtitle) {
+            state.mode = 'gameover';
+            AudioSys.playBell();
+            AudioSys.playCrowdCheer();
+            document.getElementById('ring-announcement').classList.add('hidden');
+            document.getElementById('btn-resume').classList.add('hidden');
+            document.getElementById('end-badge').textContent = 'HASIL PERTANDINGAN';
+            document.getElementById('end-title').textContent = title;
+            document.getElementById('end-subtitle').textContent = subtitle;
+
+            const acc = state.stats.thrown > 0 ? Math.round((state.stats.landed / state.stats.thrown) * 100) : 0;
+            document.getElementById('stat-landed').textContent = state.stats.landed;
+            document.getElementById('stat-combo').textContent = state.stats.maxCombo + 'x';
+            document.getElementById('stat-acc').textContent = acc + '%';
+
+            document.getElementById('screen-end').classList.remove('hidden');
+        }
+
+        function pauseGame() {
+            if (state.mode !== 'fighting') return;
+            state.mode = 'paused';
+            document.getElementById('end-badge').textContent = 'PERMAINAN DIJEDA';
+            document.getElementById('end-title').textContent = 'PAUSE';
+            document.getElementById('end-subtitle').textContent = `${playerBoxer.data.name} vs ${aiBoxer.data.name} • Ronde ${state.round}`;
+            document.getElementById('btn-resume').classList.remove('hidden');
+            document.getElementById('screen-end').classList.remove('hidden');
+        }
+
+        function resumeGame() {
+            document.getElementById('screen-end').classList.add('hidden');
+            state.mode = 'fighting';
+        }
+
+        // --- 16. MAIN STUDIO SELECTION, ARENA SELECTION & PLAY STORE EXPORT ---
+        function backToMainStudio() {
+            state.mode = 'menu';
+            document.getElementById('screen-hud').classList.add('hidden');
+            document.getElementById('screen-end').classList.add('hidden');
+            document.getElementById('screen-menu').classList.remove('hidden');
+            renderRosterUI();
+            renderArenaUI();
+            selectFighter(state.selectedPlayerId);
+        }
+
+        function randomizeGloves() {
+            gloveColorIdx = (gloveColorIdx + 1) % GLOVE_PALETTE.length;
+            if (state.mode === 'menu') spawnStudioPreviewFighter();
+        }
+
+        function renderRosterUI() {
+            const grid = document.getElementById('roster-grid');
+            const oppSelect = document.getElementById('opponent-select');
+            grid.innerHTML = '';
+            oppSelect.innerHTML = '';
+
+            FIGHTERS.forEach(f => {
+                const isSelected = f.id === state.selectedPlayerId;
+                const skinHex = '#' + f.skinColor.toString(16).padStart(6, '0');
+                const btn = document.createElement('button');
+                btn.className = `p-2 rounded-xl border text-left transition flex flex-col justify-between ${
+                    isSelected
+                        ? 'bg-zinc-800 border-amber-400 ring-2 ring-amber-400/40'
+                        : 'bg-zinc-900/90 border-zinc-800 hover:border-zinc-600'
+                }`;
+                btn.onclick = () => selectFighter(f.id);
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between w-full mb-1">
+                        <span class="w-3.5 h-3.5 rounded-full border border-white/40 inline-block" style="background:${skinHex}"></span>
+                        ${f.isBeginner ? '<span class="text-[8px] font-black bg-emerald-500 text-zinc-950 px-1 rounded">PEMULA</span>' : ''}
+                    </div>
+                    <div class="font-arcade text-xs sm:text-sm text-white truncate">${f.name}</div>
+                    <div class="text-[9px] text-zinc-400 truncate">${f.buildLabel.split('•')[0]}</div>
+                `;
+                grid.appendChild(btn);
+
+                const opt = document.createElement('option');
+                opt.value = f.id;
+                opt.textContent = f.name;
+                if (f.id === state.selectedOpponentId) opt.selected = true;
+                oppSelect.appendChild(opt);
+            });
+        }
+
+        function selectFighter(id) {
+            state.selectedPlayerId = id;
+            if (state.selectedOpponentId === id) {
+                const fallback = FIGHTERS.find(f => f.id !== id);
+                state.selectedOpponentId = fallback ? fallback.id : 'ariq';
+            }
+            const f = FIGHTERS.find(item => item.id === id) || FIGHTERS[0];
+
+            document.getElementById('char-badge').textContent = f.badge;
+            document.getElementById('char-badge').className = `inline-block text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full mb-1 ${f.badgeColor}`;
+            document.getElementById('char-name').textContent = f.name;
+            document.getElementById('char-build').textContent = f.buildLabel;
+            document.getElementById('preview-height-tag').textContent = f.heightCm;
+            document.getElementById('char-desc').textContent = f.desc;
+
+            document.getElementById('stat-power-val').textContent = f.power;
+            document.getElementById('stat-power-bar').style.width = Math.min(100, Math.round((f.power / 150) * 100)) + '%';
+            document.getElementById('stat-speed-val').textContent = f.speed;
+            document.getElementById('stat-speed-bar').style.width = f.speed + '%';
+            document.getElementById('stat-stamina-val').textContent = f.stamina;
+            document.getElementById('stat-stamina-bar').style.width = f.stamina + '%';
+
+            const tipBox = document.getElementById('beginner-tip-box');
+            if (f.isBeginner) {
+                tipBox.classList.remove('hidden');
+                state.difficulty = 'easy';
+                document.getElementById('difficulty-select').value = 'easy';
+            } else {
+                tipBox.classList.add('hidden');
+            }
+
+            renderRosterUI();
+            spawnStudioPreviewFighter();
+        }
+
+        function onOpponentChange() {
+            state.selectedOpponentId = document.getElementById('opponent-select').value;
+        }
+
+        function onDifficultyChange() {
+            state.difficulty = document.getElementById('difficulty-select').value;
+        }
+
+        function renderArenaUI() {
+            const list = document.getElementById('arena-list');
+            list.innerHTML = '';
+            ARENAS.forEach(a => {
+                const active = a.id === state.selectedArenaId;
+                if (active) {
+                    document.getElementById('selected-arena-footer').textContent = a.name;
+                }
+                const btn = document.createElement('button');
+                btn.className = `p-2 rounded-xl border text-left transition ${
+                    active
+                        ? 'bg-zinc-800 border-amber-400 ring-1 ring-amber-400/50'
+                        : 'bg-zinc-900/90 border-zinc-800 hover:border-zinc-600'
+                }`;
+                btn.onclick = () => {
+                    state.selectedArenaId = a.id;
+                    buildArena(a.id);
+                    renderArenaUI();
+                };
+                btn.innerHTML = `
+                    <div class="font-bold text-[11px] text-white truncate">${a.name}</div>
+                    <div class="text-[9px] text-zinc-400 truncate mt-0.5">${a.subtitle}</div>
+                `;
+                list.appendChild(btn);
+            });
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function toggleAudio() {
+            state.audioEnabled = !state.audioEnabled;
+            document.getElementById('btn-audio-menu').textContent = state.audioEnabled ? '🔊 SFX ON' : '🔇 SFX OFF';
+        }
+
+        function downloadPlayStoreFile(type) {
+            let filename = '';
+            let content = '';
+            let mime = 'application/json';
+
+            if (type === 'manifest') {
+                filename = 'manifest.json';
+                content = JSON.stringify({
+                    name: "BOCIL RANDOM BOXING SIMULATOR",
+                    short_name: "Bocil Boxing Sim",
+                    description: "Game Simulator Tinju 3D Ultra-Realistis dengan 9 Karakter Unik & 4 Arena Boxing",
+                    start_url: "./index.html",
+                    display: "fullscreen",
+                    orientation: "landscape",
+                    background_color: "#09090b",
+                    theme_color: "#dc2626",
+                    categories: ["games", "sports"],
+                    icons: [
+                        { src: "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+                        { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }
+                    ]
+                }, null, 2);
+            } else if (type === 'sw') {
+                filename = 'sw.js';
+                mime = 'application/javascript';
+                content = `const CACHE_NAME = 'bocil-random-boxing-sim-v1';
+const ASSETS = ['./', './index.html', './manifest.json'];
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+});
+self.addEventListener('fetch', (e) => {
+  e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request)));
+});`;
+            } else {
+                filename = 'capacitor.config.json';
+                content = JSON.stringify({
+                    appId: "com.bocilrandom.boxingsimulator",
+                    appName: "BOCIL RANDOM BOXING SIMULATOR",
+                    webDir: "www",
+                    bundledWebRuntime: false,
+                    android: {
+                        allowMixedContent: true,
+                        backgroundColor: "#09090b"
+                    }
+                }, null, 2);
+            }
+
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // --- 17. MAIN RENDER LOOP & REAL-TIME FPS COUNTER ---
+        let prevTime = performance.now();
+        let fpsFrames = 0;
+        let fpsLastUpdate = performance.now();
+
+        function animateLoop(now) {
+            requestAnimationFrame(animateLoop);
+
+            fpsFrames++;
+            if (now - fpsLastUpdate >= 500) {
+                const fps = Math.round((fpsFrames * 1000) / (now - fpsLastUpdate));
+                const fpsEl = document.getElementById('fps-counter');
+                const dotEl = document.getElementById('fps-dot');
+                fpsEl.textContent = `${fps} FPS`;
+                if (fps >= 45) {
+                    fpsEl.className = 'text-emerald-300 font-mono';
+                    dotEl.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                } else if (fps >= 28) {
+                    fpsEl.className = 'text-amber-300 font-mono';
+                    dotEl.className = 'w-2 h-2 rounded-full bg-amber-400';
+                } else {
+                    fpsEl.className = 'text-rose-400 font-mono';
+                    dotEl.className = 'w-2 h-2 rounded-full bg-rose-500';
+                }
+                fpsFrames = 0;
+                fpsLastUpdate = now;
+            }
+
+            const rawDt = Math.min(0.05, (now - prevTime) / 1000);
+            prevTime = now;
+            const dt = rawDt * state.slowMoFactor;
+            const timeSec = now * 0.001;
+
+            if (state.mode === 'fighting') {
+                state.roundTime -= rawDt;
+                if (state.roundTime <= 0) {
+                    state.roundTime = 0;
+                    endRoundByTime();
+                }
+                updatePlayerMovement(dt);
+                updateAI(dt);
+                updateHUD();
+            } else if (state.mode === 'knockdown') {
+                handleKnockdownCount(rawDt);
+            }
+
+            if (state.mode !== 'menu' && playerBoxer && aiBoxer) {
+                animateFighter(playerBoxer, aiBoxer, dt, timeSec);
+                animateFighter(aiBoxer, playerBoxer, dt, timeSec);
+            }
+
+            updateParticles(dt);
+            updateCamera(rawDt, timeSec);
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            setGraphicsQuality(state.graphics);
+        });
+
+        window.onload = function () {
+            setGraphicsQuality('high');
+            backToMainStudio();
+            animateLoop(performance.now());
+        };
+    </script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW registration failed:', err));
+  });
+}
+</script>
+
+</body>
+</html>
